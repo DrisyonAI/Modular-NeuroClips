@@ -97,6 +97,9 @@
             <a href="/login" id="header-auth-btn" class="px-3 py-1.5 rounded-lg bg-brand-600/20 hover:bg-brand-600/30 text-brand-glow border border-brand-500/30 transition-all flex items-center gap-1.5 font-sans font-semibold">
                 <span id="header-auth-icon">🔑</span> <span id="header-auth-text">Sign In</span>
             </a>
+            <button type="button" id="header-logout-btn" onclick="logoutSession()" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 text-slate-300 hover:text-red-300 border border-slate-700 hover:border-red-500/30 transition-all font-sans font-semibold" title="Sign out">
+                Sign Out
+            </button>
         </div>
     </header>
 
@@ -642,14 +645,29 @@
                             <span class="text-[10px] font-mono text-slate-400">Directorial Pipeline</span>
                         </div>
 
-                        <!-- Compiler Engine (moved from Step 6) & Execution Checkboxes -->
+                        <!-- Compiler Engine, Art Style & Execution Checkboxes -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-300 mb-1">Compiler Engine</label>
-                                <select id="engine-select" onchange="if(typeof updatePreflightSummary==='function')updatePreflightSummary();" class="w-full rounded-lg bg-slate-900 border border-slate-700/80 p-2 text-xs text-slate-200">
-                                    <option value="ffmpeg" selected>Standard FFmpeg (Fast & Reliable)</option>
-                                    <option value="remotion">Remotion React (Broadcast Motion Graphics)</option>
-                                </select>
+                            <div class="space-y-2.5">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-300 mb-1">Art Style Preset</label>
+                                    <select id="art-style-select" onchange="if(typeof updatePreflightSummary==='function')updatePreflightSummary();" class="w-full rounded-lg bg-slate-900 border border-slate-700/80 p-2 text-xs text-slate-200">
+                                        <option value="Cinematic 35mm (Volumetric Lighting)" selected>Cinematic 35mm (Volumetric Lighting)</option>
+                                        <option value="Cyberpunk Neon (Futuristic Holograms)">Cyberpunk Neon (Futuristic Holograms)</option>
+                                        <option value="Anime Masterpiece (Studio Ghibli / Makoto Shinkai)">Anime Masterpiece (Studio Ghibli / Makoto Shinkai)</option>
+                                        <option value="Photorealistic 8K (Architectural / Corporate)">Photorealistic 8K (Architectural / Corporate)</option>
+                                        <option value="Tech Hologram Data (Fintech Infographics)">Tech Hologram Data (Fintech Infographics)</option>
+                                        <option value="3D Pixar Animation (Stylized Characters)">3D Pixar Animation (Stylized Characters)</option>
+                                        <option value="Dark Fantasy Epic (Moody Dramatic Contrast)">Dark Fantasy Epic (Moody Dramatic Contrast)</option>
+                                        <option value="Minimalist Vector (Modern Motion Flat 2D)">Minimalist Vector (Modern Motion Flat 2D)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-300 mb-1">Compiler Engine</label>
+                                    <select id="engine-select" onchange="if(typeof updatePreflightSummary==='function')updatePreflightSummary();" class="w-full rounded-lg bg-slate-900 border border-slate-700/80 p-2 text-xs text-slate-200">
+                                        <option value="ffmpeg" selected>Standard FFmpeg (Fast & Reliable)</option>
+                                        <option value="remotion">Remotion React (Broadcast Motion Graphics)</option>
+                                    </select>
+                                </div>
                             </div>
                             <div class="flex flex-col justify-center space-y-2 p-2 rounded-lg bg-slate-900/60 border border-slate-800">
                                 <div class="flex items-center space-x-2">
@@ -747,9 +765,10 @@
 
                     <!-- Video Preview Screen -->
                     <div class="w-full aspect-video rounded-xl bg-slate-950 border border-slate-800 overflow-hidden relative shadow-inner flex items-center justify-center group">
-                        <video id="director-video-player" class="w-full h-full object-contain" controls poster="/static_renders/custom_avatar.png">
+                        <video id="director-video-player" class="w-full h-full object-contain" controls>
                             Your browser does not support HTML5 video.
                         </video>
+                        <img id="director-slide-preview" alt="Generated Instructional Slide" class="hidden w-full h-full object-contain p-1">
                     </div>
 
                     <!-- Download CTA Button -->
@@ -1427,9 +1446,9 @@
                                 <!-- Live Portrait Preview Card with Backdrop Preview -->
                                 <div class="sm:col-span-4 flex flex-col items-center justify-center p-3 rounded-xl bg-slate-900 border border-slate-800 relative group overflow-hidden">
                                     <div id="avatar-preview-curtain-bg" class="w-28 h-28 rounded-2xl flex items-center justify-center overflow-hidden border-2 border-slate-700 shadow-inner transition-colors duration-300" style="background-color: #00FF00;">
-                                        <img id="avatar-portrait-img" src="/static_renders/custom_avatar.png" alt="Presenter Portrait" class="w-full h-full object-cover object-top" onerror="this.src='https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=400'">
+                                        <img id="avatar-portrait-img" src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=400" alt="Presenter Portrait" class="w-full h-full object-cover object-top">
                                     </div>
-                                    <span id="avatar-img-badge" class="mt-2 text-[10px] font-mono text-slate-400">custom_avatar.png</span>
+                                    <span id="avatar-img-badge" class="mt-2 text-[10px] font-mono text-slate-400">Maya (FinTech Lead)</span>
                                 </div>
 
                                 <!-- Upload Area & Preset Selectors -->
@@ -1659,7 +1678,7 @@
 
                             <!-- Video Screen -->
                             <div class="w-full aspect-video rounded-xl bg-slate-950 border border-slate-800 overflow-hidden relative shadow-inner flex items-center justify-center group">
-                                <video id="avatar-video-player" class="w-full h-full object-contain" controls poster="/static_renders/custom_avatar.png" src="/static_renders/test_avatar_talk.mp4">
+                                <video id="avatar-video-player" class="w-full h-full object-contain" controls>
                                     Your browser does not support HTML5 video.
                                 </video>
                             </div>
@@ -1680,13 +1699,13 @@
                                 </div>
                                 <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 space-y-0.5">
                                     <div class="text-[10px] text-slate-500">Video Duration:</div>
-                                    <div id="meta-duration" class="text-brand-glow font-bold">7.85s</div>
+                                    <div id="meta-duration" class="text-brand-glow font-bold">—</div>
                                 </div>
                             </div>
 
                             <!-- Download Video Action -->
                             <div class="pt-1">
-                                <a id="avatar-download-link" href="/static_renders/test_avatar_talk.mp4" download="avatar_production.mp4" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center gap-2 border border-slate-700 transition-all">
+                                <a id="avatar-download-link" href="#" download="avatar_production.mp4" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700 transition-all pointer-events-none opacity-50">
                                     <span>⬇️</span> <span>Download Avatar Video (.mp4)</span>
                                 </a>
                             </div>
@@ -1979,6 +1998,34 @@
                                 <div class="text-slate-500 text-center py-4">No custom packages built yet.</div>
                             </div>
                         </div>
+
+                        <!-- NeuroBranch™ Branching Scenario Simulation -->
+                        <div class="glass-panel p-4 rounded-xl space-y-3 border border-cyan-500/30">
+                            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                                <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                                    <span>🌿</span> <span>NeuroBranch™ Scenario Builder</span>
+                                </h4>
+                                <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">Adaptive DAG</span>
+                            </div>
+                            <input type="text" id="scenario-topic-input" placeholder="Scenario topic (e.g. Liquidity Halt Escalation)" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white placeholder-slate-500">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="text" id="scenario-domain-input" value="FinTech & Enterprise Risk" class="rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-slate-300">
+                                <select id="scenario-persona-select" class="rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-slate-200">
+                                    <option value="srinivas_cloud" selected>Srinivas (Cloud & AI)</option>
+                                    <option value="maya_fintech">Maya (FinTech Lead)</option>
+                                    <option value="elena_compliance">Elena (Compliance)</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="generateBranchingScenario()" id="scenario-generate-btn" class="flex-1 py-2 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-200 border border-cyan-500/40 font-bold text-xs transition-all">
+                                    ✨ Generate Decision DAG
+                                </button>
+                                <button type="button" onclick="exportScenarioScormPackage()" id="scenario-export-btn" disabled class="flex-1 py-2 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 font-bold text-xs transition-all opacity-50 cursor-not-allowed">
+                                    📦 Export Simulation ZIP
+                                </button>
+                            </div>
+                            <div id="scenario-preview-box" class="hidden p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300 space-y-1"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2218,8 +2265,12 @@
         function onLanguageChange() {
             const lang = document.getElementById('language-select').value;
             const voiceSelect = document.getElementById('voice-select');
+            const customOptions = Array.from(voiceSelect.querySelectorAll('option[data-custom="true"]'));
             const voices = LANG_VOICES[lang] || LANG_VOICES['en-US'];
             voiceSelect.innerHTML = voices.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+            customOptions.forEach(opt => voiceSelect.appendChild(opt));
+            if (typeof updateActiveVoiceBadge === 'function') updateActiveVoiceBadge();
+            if (typeof updatePreflightSummary === 'function') updatePreflightSummary();
         }
 
         function switchStudioMode(mode) {
@@ -2274,15 +2325,18 @@
 
         // ================= VOICE DIRECTOR STUDIO LOGIC =================
         function updateVoiceLabMetrics() {
-            const text = document.getElementById('voice-lab-prompt').value.trim();
+            const promptEl = document.getElementById('voice-lab-prompt');
+            const text = promptEl ? promptEl.value.trim() : '';
             const words = text ? text.split(/\s+/).length : 0;
-            const speed = parseFloat(document.getElementById('voice-lab-rate').value) || 1.0;
+            const speed = parseFloat(document.getElementById('voice-lab-rate')?.value) || 1.0;
             const spokenMin = (words / (140 * speed)).toFixed(2);
-            document.getElementById('voice-lab-stats').innerText = `${words} words | ~${spokenMin} min`;
+            const stats = document.getElementById('voice-lab-stats');
+            if (stats) stats.innerText = `${words} words | ~${spokenMin} min`;
         }
 
         async function expandPromptToVoiceScript() {
-            const prompt = document.getElementById('voice-lab-prompt').value.trim();
+            const promptEl = document.getElementById('voice-lab-prompt');
+            const prompt = promptEl ? promptEl.value.trim() : '';
             if (!prompt) {
                 alert("Please enter a prompt or topic keyword first (e.g. 'Explain algorithmic dispute resolution in FinTech')");
                 return;
@@ -2297,11 +2351,11 @@
                     body: JSON.stringify({ prompt: prompt, persona: 'maya_fintech', scenes_count: 3 })
                 });
                 const data = await res.json();
-                if (data.status === 'ok') {
-                    document.getElementById('voice-lab-prompt').value = data.expanded_script;
+                if (res.ok && data.status === 'ok' && data.expanded_script) {
+                    promptEl.value = data.expanded_script;
                     updateVoiceLabMetrics();
                 } else {
-                    alert('AI script expansion failed: ' + data.detail);
+                    alert('AI script expansion failed: ' + fmtApiError(data));
                 }
             } catch (e) {
                 alert('AI script expansion error: ' + e);
@@ -2313,8 +2367,9 @@
 
         function insertVoiceLabTag(tag) {
             const ta = document.getElementById('voice-lab-prompt');
-            const start = ta.selectionStart;
-            const end = ta.selectionEnd;
+            if (!ta) return;
+            const start = ta.selectionStart || ta.value.length;
+            const end = ta.selectionEnd || ta.value.length;
             const val = ta.value;
             ta.value = val.substring(0, start) + tag + val.substring(end);
             ta.focus();
@@ -2323,30 +2378,25 @@
         }
 
         async function handleVoiceLabDocumentUpload(input) {
-            const file = input.files[0];
+            const file = input.files && input.files[0];
             if (!file) return;
             const formData = new FormData();
             formData.append('file', file);
             try {
                 const res = await fetch('/api/v1/script/upload-document', { method: 'POST', body: formData });
                 const data = await res.json();
-                if (data.status === 'ok') {
-                    document.getElementById('voice-lab-prompt').value = data.extracted_text;
+                if (res.ok && data.status === 'ok') {
+                    document.getElementById('voice-lab-prompt').value = data.content || '';
                     updateVoiceLabMetrics();
                     alert(`📄 Uploaded ${data.filename} (${data.word_count} words).`);
                 } else {
-                    alert('Upload failed: ' + data.detail);
+                    alert('Upload failed: ' + fmtApiError(data));
                 }
             } catch (e) {
                 alert('Upload error: ' + e);
+            } finally {
+                input.value = '';
             }
-        }
-
-        function onVoiceLabLangChange() {
-            const lang = document.getElementById('voice-lab-lang').value;
-            const select = document.getElementById('voice-lab-voice');
-            const voices = LANG_VOICES[lang] || LANG_VOICES['en-US'];
-            select.innerHTML = voices.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
         }
 
         // FastAPI returns 422 as {detail: [{loc, msg, type}, ...]}. Concatenating
@@ -2383,225 +2433,21 @@
                     body: JSON.stringify({ voice: voice, speech_rate: speed, pitch: pitch, text: text.substring(0, 200) })
                 });
                 const data = await res.json();
-                if (data.status === 'ok') {
+                if (res.ok && data.status === 'ok') {
                     const player = document.getElementById('voice-lab-audio-player');
                     player.src = data.audio_url + '?t=' + Date.now();
                     player.play();
                     badge.innerText = "Playing 🎧";
                 } else {
+                    badge.innerText = "Error";
                     alert('Audition failed: ' + fmtApiError(data));
                 }
             } catch (e) {
+                badge.innerText = "Error";
                 alert('Audition error: ' + e);
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = "<span>🎧</span> <span>Audition</span>";
-            }
-        }
-
-        async function exportVoiceLabMaster() {
-            const text = document.getElementById('voice-lab-prompt').value.trim();
-            if (!text) {
-                alert("Please enter a voice script or upload a document first.");
-                return;
-            }
-            const voice = document.getElementById('voice-lab-voice').value;
-            const speed = parseFloat(document.getElementById('voice-lab-rate').value) || 1.0;
-            const pitchHz = parseInt(document.getElementById('voice-lab-pitch').value) || 0;
-            const pitch = (pitchHz >= 0 ? '+' : '') + pitchHz + 'Hz';
-            const format = document.getElementById('voice-lab-format').value;
-            const btn = document.getElementById('voice-lab-export-btn');
-            
-            btn.disabled = true;
-            btn.innerHTML = "<span>⏳</span> <span>Exporting Master...</span>";
-            try {
-                const res = await fetch('/api/v1/voice/export', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text: text, voice: voice, speech_rate: speed, pitch: pitch, format: format })
-                });
-                const data = await res.json();
-                if (data.status === 'ok') {
-                    const player = document.getElementById('voice-lab-audio-player');
-                    player.src = data.audio_url + '?t=' + Date.now();
-                    player.play();
-
-                    const dlBox = document.getElementById('voice-lab-download-box');
-                    dlBox.classList.remove('hidden');
-                    document.getElementById('voice-lab-audio-dl').href = data.audio_url;
-                    document.getElementById('voice-lab-audio-dl').download = data.filename;
-                    document.getElementById('voice-lab-srt-dl').href = data.srt_url;
-                    document.getElementById('voice-lab-srt-dl').download = data.srt_filename;
-                    document.getElementById('voice-lab-srt-preview').innerText = `✅ Master Audio (${data.format.toUpperCase()} ${data.size_mb} MB) generated successfully with companion subtitles!`;
-                    
-                    alert(`⚡ ${data.format.toUpperCase()} Audio Master generated (${data.size_mb} MB)!`);
-                } else {
-                    alert('Audio Export failed: ' + fmtApiError(data));
-                }
-            } catch (e) {
-                alert('Audio Export error: ' + e);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = "<span>⚡</span> <span>Export Audio Master</span>";
-            }
-        }
-
-        // --- Custom Voice Recording & Cloning Client Logic ---
-        let mediaRecorder = null;
-        let recordedAudioChunks = [];
-        let activeAudioBlob = null;
-        let selectedDocFile = null;
-
-        async function toggleMicRecording() {
-            const btn = document.getElementById('btn-record-mic');
-            const ind = document.getElementById('record-indicator');
-            const txt = document.getElementById('record-text');
-
-            if (mediaRecorder && mediaRecorder.state === "recording") {
-                mediaRecorder.stop();
-                ind.innerText = "🔴";
-                txt.innerText = "Record from Mic";
-                btn.className = "px-3 py-2 rounded-lg bg-red-600/80 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all";
-                return;
-            }
-
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                recordedAudioChunks = [];
-                mediaRecorder = new MediaRecorder(stream);
-
-                mediaRecorder.ondataavailable = (e) => {
-                    if (e.data.size > 0) recordedAudioChunks.push(e.data);
-                };
-
-                mediaRecorder.onstop = () => {
-                    activeAudioBlob = new Blob(recordedAudioChunks, { type: 'audio/webm' });
-                    const previewBox = document.getElementById('clone-audio-preview-box');
-                    const previewAudio = document.getElementById('clone-audio-preview');
-                    previewAudio.src = URL.createObjectURL(activeAudioBlob);
-                    previewBox.classList.remove('hidden');
-                    stream.getTracks().forEach(track => track.stop());
-                };
-
-                mediaRecorder.start();
-                ind.innerText = "⏹️";
-                txt.innerText = "Stop Recording";
-                btn.className = "px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all animate-pulse";
-            } catch (err) {
-                alert("Microphone access error: " + err.message);
-            }
-        }
-
-        function handleAudioSampleSelected(input) {
-            if (input.files && input.files[0]) {
-                const file = input.files[0];
-                activeAudioBlob = file;
-                const previewBox = document.getElementById('clone-audio-preview-box');
-                const previewAudio = document.getElementById('clone-audio-preview');
-                previewAudio.src = URL.createObjectURL(file);
-                previewBox.classList.remove('hidden');
-            }
-        }
-
-        async function submitVoiceClone() {
-            const name = document.getElementById('clone-display-name').value.trim();
-            if (!name) return alert("Please enter a presenter name.");
-            if (!activeAudioBlob) return alert("Please record or select an audio sample first (10-30s).");
-
-            const locale = document.getElementById('clone-locale').value;
-            const btn = document.getElementById('btn-submit-clone');
-            btn.disabled = true;
-            btn.innerText = "⏳ Normalizing & Registering Persona...";
-
-            try {
-                const formData = new FormData();
-                formData.append('audio_file', activeAudioBlob, 'voice_sample.wav');
-                formData.append('display_name', name);
-                formData.append('gender', 'female');
-                formData.append('target_locale', locale);
-
-                const res = await fetch('/api/v1/voice/clone', {
-                    method: 'POST',
-                    body: formData
-                });
-                const data = await res.json();
-                if (res.ok && data.status === 'success') {
-                    alert(`✨ Voice cloned successfully! Persona '${data.persona.display_name}' registered.`);
-                    // Refresh persona dropdown
-                    const sel = document.getElementById('voice-lab-voice');
-                    const opt = document.createElement('option');
-                    opt.value = data.persona.canonical_voice;
-                    opt.innerText = `⭐ ${data.persona.display_name} (Custom Cloned)`;
-                    opt.selected = true;
-                    sel.prepend(opt);
-                } else {
-                    alert("Voice cloning failed: " + (data.detail || JSON.stringify(data)));
-                }
-            } catch (e) {
-                alert("Voice cloning error: " + e.message);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = "<span>✨</span> <span>Clone Voice & Add to Catalog</span>";
-            }
-        }
-
-        // --- Document Speech Ingestion Client Logic ---
-        function handleDocFileSelected(input) {
-            if (input.files && input.files[0]) {
-                selectedDocFile = input.files[0];
-                document.getElementById('selected-doc-name').innerText = `Selected: ${selectedDocFile.name} (${(selectedDocFile.size / 1024).toFixed(1)} KB)`;
-            }
-        }
-
-        async function submitDocumentSpeech() {
-            if (!selectedDocFile) return alert("Please select a document file (.txt, .md, .docx, .pdf) first.");
-            const exportScorm = document.getElementById('doc-export-scorm-chk').checked;
-            const btn = document.getElementById('btn-synth-doc');
-            const badge = document.getElementById('voice-lab-player-badge');
-
-            btn.disabled = true;
-            btn.innerText = "⏳ Parsing Scenes & Synthesizing Audio...";
-            badge.innerText = "Synthesizing Document...";
-
-            try {
-                const formData = new FormData();
-                formData.append('document_file', selectedDocFile);
-                formData.append('persona_id', 'maya_fintech');
-                formData.append('speech_rate', '1.0');
-                formData.append('export_scorm', exportScorm ? 'true' : 'false');
-
-                const res = await fetch('/api/v1/voice/synthesize-file', {
-                    method: 'POST',
-                    body: formData
-                });
-                const data = await res.json();
-                if (res.ok && data.status === 'success') {
-                    const player = document.getElementById('voice-lab-audio-player');
-                    player.src = data.master_audio_url + '?t=' + Date.now();
-                    player.play();
-                    badge.innerText = "Playing Master 🎧";
-
-                    document.getElementById('voice-lab-download-box').classList.remove('hidden');
-                    document.getElementById('voice-lab-audio-dl').href = data.master_audio_url;
-                    if (data.subtitles_srt_url) {
-                        document.getElementById('voice-lab-srt-dl').href = data.subtitles_srt_url;
-                    }
-
-                    document.getElementById('voice-lab-srt-preview').innerText = `✅ "${data.document_title}" decomposed into ${data.total_scenes} pedagogical scenes (${data.total_words} words, ${data.total_duration_sec}s total). Normalized to -14 LUFS.\n` + (data.scorm_download_url ? `📦 SCORM Package: ${data.scorm_download_url}` : '');
-
-                    if (data.scorm_download_url) {
-                        alert(`⚡ Document Synthesized & SCORM 1.2 Package Ready!\n\nScenes: ${data.total_scenes}\nAudio: ${data.total_duration_sec}s\nSCORM URL: ${data.scorm_download_url}`);
-                    } else {
-                        alert(`⚡ Document Synthesized!\nDecomposed into ${data.total_scenes} scenes (${data.total_duration_sec}s). Audio player ready.`);
-                    }
-                } else {
-                    alert("Document synthesis failed: " + (data.detail || JSON.stringify(data)));
-                }
-            } catch (e) {
-                alert("Document synthesis error: " + e.message);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = "<span>⚡</span> <span>Synthesize Document Audio</span>";
             }
         }
 
@@ -2649,8 +2495,14 @@
             if (personaSelectMain) personaSelectMain.value = personaId;
         }
 
+        let lastGeneratedKeyframeUrl = '';
+
         async function synthesizeImageKeyframe() {
             const prompt = document.getElementById('image-lab-prompt').value.trim();
+            if (!prompt) {
+                alert("Please enter a visual scene prompt or click 'Sample FinTech Prompt' first.");
+                return;
+            }
             const style = document.getElementById('image-lab-style').value;
             const resVal = document.getElementById('image-lab-resolution').value;
             const persona = document.getElementById('image-lab-persona').value;
@@ -2662,17 +2514,34 @@
             badge.innerText = "Rendering...";
 
             try {
-                const sampleImg = STYLE_PRESET_IMAGES[style] || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=640';
-                const previewImg = document.getElementById('image-lab-preview-img');
-                const dlBtn = document.getElementById('image-lab-dl-btn');
-                
-                await new Promise(r => setTimeout(r, 600));
-                previewImg.src = sampleImg;
-                dlBtn.href = sampleImg;
-                
-                document.getElementById('image-lab-overlay-style').innerText = `Style: ${style.split(' ')[0]}`;
-                document.getElementById('image-lab-overlay-res').innerText = resVal;
-                badge.innerText = "Ready ✨";
+                const res = await fetch('/api/v1/image/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        art_style: style,
+                        resolution: resVal,
+                        persona_id: persona,
+                        include_persona_anchor: false
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'ok' && data.image_url) {
+                    const cacheBusted = `${data.image_url}?t=${Date.now()}`;
+                    lastGeneratedKeyframeUrl = data.image_url;
+                    const previewImg = document.getElementById('image-lab-preview-img');
+                    const dlBtn = document.getElementById('image-lab-dl-btn');
+                    previewImg.src = cacheBusted;
+                    dlBtn.href = data.image_url;
+                    dlBtn.setAttribute('download', data.filename || 'keyframe.png');
+
+                    document.getElementById('image-lab-overlay-style').innerText = `Style: ${style.split(' ')[0]}`;
+                    document.getElementById('image-lab-overlay-res').innerText = resVal;
+                    badge.innerText = "Generated ✨";
+                } else {
+                    badge.innerText = "Error";
+                    alert("Keyframe synthesis failed: " + fmtApiError(data));
+                }
             } catch (e) {
                 alert("Keyframe synthesis error: " + e);
                 badge.innerText = "Error";
@@ -2684,6 +2553,7 @@
 
         function sendKeyframeToDirector() {
             const prompt = document.getElementById('image-lab-prompt').value.trim();
+            const style = document.getElementById('image-lab-style').value;
             const persona = document.getElementById('image-lab-persona').value;
             const layout = document.getElementById('image-lab-layout').value;
             const resVal = document.getElementById('image-lab-resolution').value;
@@ -2692,9 +2562,25 @@
                 document.getElementById('prompt-input').value = prompt;
                 updateScriptMetrics();
             }
+            if (lastGeneratedKeyframeUrl) {
+                const refUrl = document.getElementById('director-ref-url');
+                const badge = document.getElementById('director-ref-badge');
+                const previewBox = document.getElementById('director-ref-preview-box');
+                const previewImg = document.getElementById('director-ref-preview-img');
+                if (refUrl) refUrl.value = lastGeneratedKeyframeUrl.split('/').pop();
+                if (badge) badge.innerText = `Attached Keyframe: ${lastGeneratedKeyframeUrl.split('/').pop()}`;
+                if (previewBox && previewImg) {
+                    previewImg.src = lastGeneratedKeyframeUrl;
+                    previewImg.classList.remove('hidden');
+                    previewBox.classList.remove('hidden');
+                }
+            }
+            if (document.getElementById('art-style-select')) document.getElementById('art-style-select').value = style;
             if (document.getElementById('avatar-persona-select')) document.getElementById('avatar-persona-select').value = persona;
             if (document.getElementById('avatar-layout-select')) document.getElementById('avatar-layout-select').value = layout;
             if (document.getElementById('resolution-select')) document.getElementById('resolution-select').value = resVal;
+            if (typeof updateAspectPreview === 'function') updateAspectPreview();
+            if (typeof updatePreflightSummary === 'function') updatePreflightSummary();
 
             switchStudioMode('video');
             alert("🎨 Keyframe visual settings & character anchor applied to Director Studio!");
@@ -2812,12 +2698,24 @@
 
         async function fetchScormMediaList() {
             try {
-                const res = await fetch('/api/v1/gallery');
-                const data = await res.json();
+                const [galRes, assetsRes] = await Promise.all([
+                    fetch('/api/v1/gallery'),
+                    fetch('/api/v1/assets/videos')
+                ]);
+                const galData = await galRes.json().catch(() => ({ videos: [] }));
+                const assetsData = await assetsRes.json().catch(() => ({ assets: [] }));
+                const videos = (galData.videos || []).filter(v => v.media_type === 'video' || (v.filename && v.filename.endsWith('.mp4')));
+                const seen = new Set(videos.map(v => v.filename));
+                (assetsData.assets || []).forEach(a => {
+                    if (a.filename && !seen.has(a.filename)) {
+                        seen.add(a.filename);
+                        videos.push({ filename: a.filename, size_mb: a.size_mb });
+                    }
+                });
                 const select = document.getElementById('scorm-gen-video-select');
-                if (data.videos.length > 0) {
-                    select.innerHTML = '<option value="">Select a rendered video from Media Vault...</option>' + 
-                        data.videos.map(v => `<option value="${v.filename}">${v.filename} (${v.size_mb} MB)</option>`).join('');
+                if (videos.length > 0) {
+                    select.innerHTML = '<option value="">Select a rendered or uploaded video...</option>' + 
+                        videos.map(v => `<option value="${v.filename}">${v.filename} (${v.size_mb} MB)</option>`).join('');
                 } else {
                     select.innerHTML = '<option value="">No rendered videos found in vault (Video-free lecture mode)</option>';
                 }
@@ -2900,6 +2798,9 @@
             const lessonId = document.getElementById('scorm-gen-lesson-id') ? document.getElementById('scorm-gen-lesson-id').value.trim() : '';
             const topic = document.getElementById('scorm-gen-topic') ? document.getElementById('scorm-gen-topic').value.trim() : `${lessonNumber} ${lessonName}`;
             const introVideo = document.getElementById('scorm-gen-intro-video') ? document.getElementById('scorm-gen-intro-video').value.trim() : '';
+            const eduCategory = document.getElementById('scorm-edu-category-select') ? document.getElementById('scorm-edu-category-select').value : null;
+            const frameTemplate = document.getElementById('scorm-prebuilt-frame-input') ? document.getElementById('scorm-prebuilt-frame-input').value : null;
+            const contextText = document.getElementById('scorm-context-paste-input') ? document.getElementById('scorm-context-paste-input').value.trim() : '';
             
             const attachedFnInput = document.getElementById('scorm-attached-filename');
             let videoFile = attachedFnInput && attachedFnInput.value && !attachedFnInput.value.includes('No video attached') && !attachedFnInput.value.includes('Uploading') ? attachedFnInput.value : '';
@@ -2933,6 +2834,9 @@
                         topic: topic,
                         video_filename: videoFile,
                         intro_video_filename: introVideo,
+                        edu_category: eduCategory,
+                        frame_template: frameTemplate,
+                        context_text: contextText || null,
                         pass_percentage: passPercentage,
                         scorm_version: scormVersion
                     })
@@ -3514,7 +3418,7 @@
         async function deleteGalleryItem(filename) {
             if (!confirm(`Delete ${filename}?`)) return;
             try {
-                await fetch(`/api/v1/gallery/${filename}`, { method: 'DELETE' });
+                await fetch(`/api/v1/gallery/${encodeURIComponent(filename)}`, { method: 'DELETE' });
                 fetchGallery();
             } catch(e) { alert("Delete failed: " + e); }
         }
@@ -3688,83 +3592,6 @@
                 alert("Upload failed: " + err);
             } finally {
                 input.value = '';
-            }
-        }
-
-        async function exportStandaloneAudio() {
-            const scriptEl = document.getElementById('script-input');
-            const promptEl = document.getElementById('prompt-input');
-            const text = (scriptEl && scriptEl.value.trim()) ? scriptEl.value.trim() : (promptEl ? promptEl.value.trim() : '');
-            if (!text) {
-                alert("Please enter spoken narration in Voiceover Narration Script first.");
-                return;
-            }
-
-            const voice = document.getElementById('voice-select').value;
-            const speech_rate = parseFloat(document.getElementById('speed-slider').value) || 1.0;
-            const pitchVal = parseInt(document.getElementById('pitch-slider').value) || 0;
-            const pitch = (pitchVal >= 0 ? '+' : '') + pitchVal + 'Hz';
-            const stability = (parseFloat(document.getElementById('stability-slider').value) || 75) / 100.0;
-            const similarity_boost = (parseFloat(document.getElementById('clarity-slider').value) || 75) / 100.0;
-            const format = document.getElementById('audio-export-format').value || 'mp3';
-            const elevenKey = document.getElementById('elevenlabs-api-key').value.trim();
-            const elevenVoice = document.getElementById('elevenlabs-voice-id').value;
-
-            const btn = document.getElementById('export-audio-btn');
-            const origHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<span>⏳</span> <span>Synthesizing Audio Master...</span>';
-
-            const resultBox = document.getElementById('audio-export-result-box');
-            resultBox.classList.add('hidden');
-
-            try {
-                const res = await fetch('/api/v1/voice/export', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        text,
-                        voice,
-                        speech_rate,
-                        pitch,
-                        volume: "+0%",
-                        format,
-                        voice_provider: CURRENT_VOICE_PROVIDER,
-                        elevenlabs_api_key: elevenKey,
-                        elevenlabs_voice_id: elevenVoice,
-                        stability,
-                        similarity_boost
-                    })
-                });
-                const data = await res.json();
-                if (data.status === 'ok') {
-                    // Update audio player
-                    const player = document.getElementById('director-audio-player');
-                    player.src = data.audio_url;
-                    player.play();
-
-                    // Show Download Box
-                    resultBox.classList.remove('hidden');
-                    document.getElementById('audio-export-meta').innerText = `✅ Generated ${data.format} Master (${data.size_mb} MB, ~${data.duration_seconds}s)`;
-                    const audioLnk = document.getElementById('audio-download-link');
-                    audioLnk.href = data.audio_url;
-                    audioLnk.setAttribute('download', data.filename);
-
-                    const srtLnk = document.getElementById('srt-download-link');
-                    if (data.subtitles_url) {
-                        srtLnk.href = data.subtitles_url;
-                        srtLnk.classList.remove('hidden');
-                    } else {
-                        srtLnk.classList.add('hidden');
-                    }
-                } else {
-                    alert("Audio export error: " + (data.detail || "Check voice settings"));
-                }
-            } catch (err) {
-                alert("Audio export failed: " + err);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
             }
         }
 
@@ -4208,7 +4035,7 @@
                         voiceover_script: voiceover_script,
                         reference_media_url: reference_media_url || null,
                         scenes,
-                        art_style: 'Cinematic 35mm (Volumetric Lighting)',
+                        art_style: document.getElementById('art-style-select')?.value || 'Cinematic 35mm (Volumetric Lighting)',
                         resolution,
                         language,
                         voice,
@@ -4276,7 +4103,7 @@
                     body: JSON.stringify({
                         topic,
                         scenes,
-                        art_style: 'Cinematic 35mm (Volumetric Lighting)',
+                        art_style: document.getElementById('art-style-select')?.value || 'Cinematic 35mm (Volumetric Lighting)',
                         avatar_persona,
                         output_type,
                         chunking_mode
@@ -4651,103 +4478,6 @@
         let audioChunks = [];
         let isRecording = false;
 
-        function updateVoiceLabMetrics() {
-            const text = document.getElementById('voice-lab-prompt')?.value || '';
-            const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-            const rate = parseFloat(document.getElementById('voice-lab-rate')?.value) || 1.0;
-            const minutes = (words / (145 * rate)).toFixed(1);
-            const stats = document.getElementById('voice-lab-stats');
-            if (stats) stats.innerText = `${words} words | ~${minutes} min`;
-        }
-
-        function insertVoiceLabTag(tag) {
-            const textarea = document.getElementById('voice-lab-prompt');
-            if (!textarea) return;
-            const start = textarea.selectionStart || textarea.value.length;
-            const end = textarea.selectionEnd || textarea.value.length;
-            const text = textarea.value;
-            textarea.value = text.substring(0, start) + tag + text.substring(end);
-            textarea.focus();
-            textarea.selectionStart = textarea.selectionEnd = start + tag.length;
-            updateVoiceLabMetrics();
-        }
-
-        async function expandPromptToVoiceScript() {
-            const textarea = document.getElementById('voice-lab-prompt');
-            const prompt = textarea?.value.trim();
-            if (!prompt) {
-                alert("Please enter a topic or short outline to expand.");
-                return;
-            }
-            const btn = document.getElementById('voice-lab-expand-btn');
-            const orig = btn.innerHTML;
-            btn.innerHTML = '<span>⏳</span> <span>Expanding...</span>';
-            btn.disabled = true;
-
-            try {
-                const res = await fetch('/api/v1/script/expand', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt, tone: 'instructional_fintech', duration_target_sec: 45 })
-                });
-                const data = await res.json();
-                if (data.status === 'ok' && data.script) {
-                    textarea.value = data.script;
-                    updateVoiceLabMetrics();
-                } else {
-                    alert("Script expansion failed: " + (data.detail || "Unknown error"));
-                }
-            } catch (err) {
-                alert("Script expansion error: " + err);
-            } finally {
-                btn.innerHTML = orig;
-                btn.disabled = false;
-            }
-        }
-
-        async function auditionVoiceLab() {
-            const promptInput = document.getElementById('voice-lab-prompt');
-            const text = promptInput?.value.trim() || "Auditioning high fidelity neural speech synthesis and directorial prosody.";
-            const voice = document.getElementById('voice-lab-voice')?.value || 'en-US-GuyNeural';
-            const rateVal = parseFloat(document.getElementById('voice-lab-rate')?.value) || 1.0;
-            const pitchNum = parseInt(document.getElementById('voice-lab-pitch')?.value) || 0;
-            const pitch = (pitchNum >= 0 ? '+' : '') + pitchNum + 'Hz';
-
-            const btn = document.getElementById('voice-lab-audition-btn');
-            const orig = btn.innerHTML;
-            btn.innerHTML = '<span>⏳</span> <span>Auditioning...</span>';
-            btn.disabled = true;
-
-            try {
-                const res = await fetch('/api/v1/voice/export', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        text: text.slice(0, 300),
-                        voice: voice,
-                        speech_rate: rateVal,
-                        pitch: pitch,
-                        volume: "+0%",
-                        format: "mp3"
-                    })
-                });
-                const data = await res.json();
-                if (data.status === 'ok') {
-                    const player = document.getElementById('voice-lab-audio-player');
-                    player.src = data.audio_url;
-                    player.play();
-                    document.getElementById('voice-lab-player-badge').innerText = 'Auditioning';
-                } else {
-                    alert("Audition error: " + (data.detail || "Check voice settings"));
-                }
-            } catch (e) {
-                alert("Audition error: " + e);
-            } finally {
-                btn.innerHTML = orig;
-                btn.disabled = false;
-            }
-        }
-
         async function exportVoiceLabMaster() {
             const promptInput = document.getElementById('voice-lab-prompt');
             const text = promptInput?.value.trim();
@@ -4780,7 +4510,7 @@
                     })
                 });
                 const data = await res.json();
-                if (data.status === 'ok') {
+                if (res.ok && data.status === 'ok') {
                     const player = document.getElementById('voice-lab-audio-player');
                     player.src = data.audio_url;
                     player.play();
@@ -4795,16 +4525,16 @@
                     const srtDl = document.getElementById('voice-lab-srt-dl');
                     if (data.subtitles_url) {
                         srtDl.href = data.subtitles_url;
+                        srtDl.setAttribute('download', data.subtitles_url.split('/').pop() || 'subtitles.srt');
                         srtDl.classList.remove('hidden');
                     } else {
                         srtDl.classList.add('hidden');
                     }
 
-                    if (data.srt_content) {
-                        document.getElementById('voice-lab-srt-preview').innerText = data.srt_content;
-                    }
+                    document.getElementById('voice-lab-srt-preview').innerText =
+                        `✅ Master Audio (${data.format.toUpperCase()} ${data.size_mb} MB, ~${data.duration_seconds}s) ready with companion .srt subtitles.`;
                 } else {
-                    alert("Master export failed: " + (data.detail || "Server error"));
+                    alert("Master export failed: " + fmtApiError(data));
                 }
             } catch (e) {
                 alert("Export error: " + e);
@@ -5022,8 +4752,7 @@
                 // Append custom cloned personas
                 customList.forEach(p => {
                     const opt = document.createElement('option');
-                    // For voice-select and voice-lab-voice we can use edge_voice or persona_id
-                    opt.value = (id === 'voice-select' || id === 'voice-lab-voice') ? (p.edge_voice || p.persona_id) : p.persona_id;
+                    opt.value = (id === 'voice-select' || id === 'voice-lab-voice') ? (p.canonical_voice || p.persona_id) : p.persona_id;
                     opt.textContent = `${prefix}${p.display_name} (${p.locale} Cloned)`;
                     opt.setAttribute('data-custom', 'true');
                     el.appendChild(opt);
@@ -5128,31 +4857,43 @@
                     body: formData
                 });
                 const data = await res.json();
-                if (res.ok && data.status === 'ok') {
+                const audioUrl = data.master_audio_url || data.audio_url;
+                const srtUrl = data.subtitles_srt_url || data.subtitles_url;
+                const sceneCount = data.total_scenes || data.scenes_count || 1;
+                const audioFilename = data.filename || (audioUrl ? audioUrl.split('/').pop() : 'master_audio.mp3');
+
+                if (res.ok && (data.status === 'success' || data.status === 'ok') && audioUrl) {
                     const player = document.getElementById('voice-lab-audio-player');
-                    player.src = data.audio_url;
+                    player.src = audioUrl + '?t=' + Date.now();
                     player.play();
-                    document.getElementById('voice-lab-player-badge').innerText = `Doc Master (${data.scenes_count || 1} scenes)`;
+                    document.getElementById('voice-lab-player-badge').innerText = `Doc Master (${sceneCount} scenes)`;
 
                     const dlBox = document.getElementById('voice-lab-download-box');
                     dlBox.classList.remove('hidden');
                     const audioDl = document.getElementById('voice-lab-audio-dl');
-                    audioDl.href = data.audio_url;
-                    audioDl.setAttribute('download', data.filename);
+                    audioDl.href = audioUrl;
+                    audioDl.setAttribute('download', audioFilename);
 
-                    if (data.subtitles_url) {
-                        const srtDl = document.getElementById('voice-lab-srt-dl');
-                        srtDl.href = data.subtitles_url;
+                    const srtDl = document.getElementById('voice-lab-srt-dl');
+                    if (srtUrl) {
+                        srtDl.href = srtUrl;
+                        srtDl.setAttribute('download', srtUrl.split('/').pop() || 'subtitles.srt');
                         srtDl.classList.remove('hidden');
+                    } else {
+                        srtDl.classList.add('hidden');
                     }
 
-                    if (data.srt_content) {
-                        document.getElementById('voice-lab-srt-preview').innerText = data.srt_content;
-                    }
+                    document.getElementById('voice-lab-srt-preview').innerText =
+                        `✅ "${data.document_title || selectedDocSpeechFile.name}" decomposed into ${sceneCount} scenes (${data.total_words || 0} words, ${data.total_duration_sec || 0}s, ${data.normalized_lufs || -14} LUFS).` +
+                        (data.scorm_download_url ? `\n📦 SCORM Package: ${data.scorm_download_url}` : '');
 
-                    alert(`✅ Document audio synthesis complete!\nGenerated: ${data.filename} (${data.size_mb} MB)`);
+                    if (data.scorm_download_url) {
+                        alert(`✅ Document Audio & SCORM 1.2 Package Ready!\nScenes: ${sceneCount}\nSCORM URL: ${data.scorm_download_url}`);
+                    } else {
+                        alert(`✅ Document audio synthesis complete!\nGenerated: ${audioFilename} (${sceneCount} scenes)`);
+                    }
                 } else {
-                    alert("Document synthesis failed: " + (data.detail || data.message || "Unknown error"));
+                    alert("Document synthesis failed: " + fmtApiError(data));
                 }
             } catch (e) {
                 alert("Document synthesis error: " + e);
@@ -5253,6 +4994,7 @@
             const statusDot = document.getElementById('director-status-dot');
             const outputCard = document.getElementById('director-output-card');
             const videoPlayer = document.getElementById('director-video-player');
+            const slidePreview = document.getElementById('director-slide-preview');
             const downloadBtn = document.getElementById('director-download-btn');
             const btn = document.getElementById('generate-btn');
 
@@ -5267,23 +5009,23 @@
             const progress = (state && state.progress_percent !== undefined) ? state.progress_percent : (activeJob.progress_percent || 0);
             const currentStep = (state && state.current_step) || activeJob.current_step || '';
 
-            if (st === 'running' || st === 'pending') {
+            if (st === 'in_progress' || st === 'running' || st === 'pending') {
                 if (progressContainer) progressContainer.classList.remove('hidden');
                 if (btn) { btn.disabled = true; btn.classList.add('opacity-50', 'cursor-not-allowed'); }
                 if (statusDot) statusDot.className = 'w-2.5 h-2.5 rounded-full bg-brand-400 animate-pulse';
 
                 let phaseName = 'Generating video';
                 const ms = activeJob.current_milestone || '';
-                if (st === 'pending') {
+                if (st === 'pending' || ms === 'init') {
                     phaseName = 'Queued';
-                } else if (ms === 'script') {
+                } else if (ms === 'scripting' || ms === 'script') {
                     phaseName = 'Generating script';
-                } else if (ms === 'voice') {
+                } else if (ms === 'voiceover' || ms === 'voice') {
                     phaseName = 'Generating audio';
-                } else if (ms === 'keyframes' || ms === 'video') {
-                    phaseName = 'Generating video';
-                } else if (ms === 'compile' || ms === 'render') {
-                    phaseName = 'Rendering final video';
+                } else if (ms === 'keyframes' || ms === 'animation' || ms === 'video') {
+                    phaseName = activeJob.output_type === 'slide' ? 'Composing slide' : 'Generating video';
+                } else if (ms === 'compilation' || ms === 'compile' || ms === 'render') {
+                    phaseName = 'Rendering final output';
                 }
 
                 if (phaseEl) {
@@ -5301,24 +5043,38 @@
                     phaseEl.innerText = 'Completed';
                     phaseEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-500/50';
                 }
-                if (phaseMsg) phaseMsg.innerText = 'Video generated and compiled successfully!';
+                const isSlideOut = Boolean(activeJob.output_type === 'slide' || (activeJob.output_path && activeJob.output_path.toLowerCase().endsWith('.png')));
+                if (phaseMsg) phaseMsg.innerText = isSlideOut ? 'Instructional slide generated successfully!' : 'Video generated and compiled successfully!';
                 if (phasePct) phasePct.innerText = '100%';
                 if (progressBar) progressBar.style.width = '100%';
 
                 if (activeJob.output_path) {
-                    const videoFilename = activeJob.output_path.split(/[/\\]/).pop();
-                    const videoUrl = `/static_renders/${videoFilename}`;
+                    const outFilename = activeJob.output_path.split(/[/\\]/).pop();
+                    const outUrl = `/static_renders/${outFilename}`;
                     if (outputCard) outputCard.classList.remove('hidden');
-                    if (videoPlayer) {
-                        const currentSrc = videoPlayer.getAttribute('src') || '';
-                        if (!currentSrc.includes(videoFilename)) {
-                            videoPlayer.src = videoUrl;
-                            videoPlayer.load();
+                    if (isSlideOut) {
+                        if (videoPlayer) videoPlayer.classList.add('hidden');
+                        if (slidePreview) {
+                            slidePreview.src = `${outUrl}?t=${Date.now()}`;
+                            slidePreview.classList.remove('hidden');
+                        }
+                    } else {
+                        if (slidePreview) slidePreview.classList.add('hidden');
+                        if (videoPlayer) {
+                            videoPlayer.classList.remove('hidden');
+                            const currentSrc = videoPlayer.getAttribute('src') || '';
+                            if (!currentSrc.includes(outFilename)) {
+                                videoPlayer.src = outUrl;
+                                videoPlayer.load();
+                            }
                         }
                     }
                     if (downloadBtn) {
-                        downloadBtn.href = videoUrl;
-                        downloadBtn.setAttribute('download', videoFilename);
+                        downloadBtn.href = outUrl;
+                        downloadBtn.setAttribute('download', outFilename);
+                        downloadBtn.innerHTML = isSlideOut
+                            ? '<span>⬇️</span> <span>Download Generated Slide (.png)</span>'
+                            : '<span>⬇️</span> <span>Download Generated Video (.mp4)</span>';
                         downloadBtn.classList.remove('bg-slate-800', 'text-slate-400', 'border-slate-700', 'pointer-events-none', 'opacity-50');
                         downloadBtn.classList.add('bg-gradient-to-r', 'from-brand-600', 'to-emerald-600', 'text-white', 'hover:brightness-110', 'shadow-md', 'shadow-brand-500/20', 'pointer-events-auto');
                     }
@@ -5446,20 +5202,20 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         course_id: courseId,
-                        module_num: moduleVal ? parseInt(moduleVal) : null,
+                        module_id: moduleVal ? parseInt(moduleVal) : null,
                         persona_id: personaId,
                         resolution: resolution
                     })
                 });
                 const data = await res.json();
-                if (res.ok && data.status === 'ok') {
-                    titleEl.innerText = `Pipeline Active: ${data.total_lessons_queued} lessons queued across ${data.total_topics} topics.`;
+                if (res.ok && (data.status === 'queued' || data.status === 'ok')) {
+                    titleEl.innerText = `Pipeline Active: ${data.total_lessons_queued} lessons queued (${data.source_excel || courseId}).`;
                     progressBarEl.style.width = '25%';
                     progressPctEl.innerText = '25%';
                     // Start polling
                     pollCurriculumBatchStatus(courseId);
                 } else {
-                    titleEl.innerText = `Failed: ${data.detail || data.message || 'Error launching pipeline'}`;
+                    titleEl.innerText = `Failed: ${fmtApiError(data)}`;
                     progressBarEl.style.width = '0%';
                     progressPctEl.innerText = '0%';
                     btn.disabled = false;
@@ -5565,7 +5321,7 @@
                 if (badge) badge.innerText = 'Maya (FinTech Lead)';
                 if (voiceSelect) voiceSelect.value = 'en-IN-NeerjaNeural';
             } else if (val === 'alex') {
-                if (imgEl) imgEl.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400';
+                if (imgEl) imgEl.src = 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=400';
                 if (badge) badge.innerText = 'Alex (AI Architect)';
                 if (voiceSelect) voiceSelect.value = 'en-US-GuyNeural';
             } else if (val === 'elena') {
@@ -5577,7 +5333,13 @@
                 if (badge) badge.innerText = 'David (LMS Trainer)';
                 if (voiceSelect) voiceSelect.value = 'en-US-ChristopherNeural';
             } else {
-                if (imgEl) imgEl.src = `/static_renders/custom_avatar.png?t=${Date.now()}`;
+                if (imgEl) {
+                    imgEl.onerror = () => {
+                        imgEl.onerror = null;
+                        imgEl.src = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=400';
+                    };
+                    imgEl.src = `/static_renders/custom_avatar.png?t=${Date.now()}`;
+                }
                 if (badge) badge.innerText = 'custom_avatar.png';
             }
         }
@@ -5653,7 +5415,6 @@
             formData.append('file', file);
 
             const statusEl = document.getElementById('avatar-3d-status');
-            const badgeEl = document.getElementById('avatar-3d-badge');
             const pathEl = document.getElementById('avatar-3d-model-path');
 
             if (statusEl) {
@@ -5666,9 +5427,8 @@
                 const data = await res.json();
                 if (data.status === 'ok') {
                     if (pathEl) pathEl.value = data.model_path || data.model_url;
-                    if (badgeEl) badgeEl.innerText = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
                     if (statusEl) {
-                        statusEl.innerText = 'Active (Ready)';
+                        statusEl.innerText = `Active: ${file.name}`;
                         statusEl.className = 'text-[10px] font-mono text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-700/50';
                     }
                     const toggle = document.getElementById('avatar-3d-model-toggle');
@@ -5702,7 +5462,7 @@
                 const res = await fetch('/api/v1/voice-director/audition', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: text, voice, speed_rate: speed, pitch })
+                    body: JSON.stringify({ text: text.slice(0, 300), voice, speech_rate: speed, pitch })
                 });
                 const data = await res.json();
                 if (data.status === 'ok') {
@@ -5732,6 +5492,7 @@
             const handGestures = document.getElementById('avatar-gesture-mode').value;
             const future3D = document.getElementById('avatar-3d-model-toggle').checked;
             const model3DPath = document.getElementById('avatar-3d-model-path') ? document.getElementById('avatar-3d-model-path').value : null;
+            const avatarPreset = document.getElementById('avatar-page-preset-select') ? document.getElementById('avatar-page-preset-select').value : 'maya';
 
             const btn = document.getElementById('avatar-generate-btn');
             const progressBox = document.getElementById('avatar-gen-progress-box');
@@ -5765,6 +5526,8 @@
                         curtain_mode: curtainMode,
                         curtain_active: curtainActive,
                         hand_gestures: handGestures,
+                        avatar_persona: avatarPreset,
+                        avatar_image_url: avatarPreset === 'custom' ? '/static_renders/custom_avatar.png' : null,
                         future_3d_model: future3D,
                         model_3d_path: model3DPath || null
                     })
@@ -5782,8 +5545,11 @@
 
                     document.getElementById('meta-duration').innerText = `${data.duration}s`;
                     document.getElementById('avatar-video-runtime').innerText = `${data.duration}s`;
-                    document.getElementById('avatar-download-link').href = data.video_url;
-                    document.getElementById('avatar-download-link').download = data.filename;
+                    const avatarDl = document.getElementById('avatar-download-link');
+                    avatarDl.href = data.video_url;
+                    avatarDl.download = data.filename;
+                    avatarDl.classList.remove('pointer-events-none', 'opacity-50', 'text-slate-400');
+                    avatarDl.classList.add('text-white');
 
                     setTimeout(() => { progressBox.classList.add('hidden'); }, 3000);
                 } else {
@@ -5835,6 +5601,91 @@
                 document.getElementById('scorm-context-paste-input').value = `## Structured Curriculum Context\n\n${text}\n\n- Verified for SCORM 1.2 / 2004 CMI Data Model compliance.`;
             }
             alert('Curriculum context structured for SCORM Framework mapping!');
+        }
+
+        let ACTIVE_SCENARIO_DAG = null;
+
+        async function generateBranchingScenario() {
+            const topic = document.getElementById('scenario-topic-input')?.value.trim();
+            if (!topic) {
+                alert('Please enter a scenario topic first.');
+                return;
+            }
+            const domain = document.getElementById('scenario-domain-input')?.value.trim() || 'FinTech & Enterprise Risk';
+            const persona = document.getElementById('scenario-persona-select')?.value || 'srinivas_cloud';
+            const btn = document.getElementById('scenario-generate-btn');
+            const exportBtn = document.getElementById('scenario-export-btn');
+            const previewBox = document.getElementById('scenario-preview-box');
+
+            const orig = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Generating DAG...';
+
+            try {
+                const res = await fetch('/api/v1/scenario/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topic, domain, presenter_persona: persona, depth: 2 })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'ok' && data.scenario) {
+                    ACTIVE_SCENARIO_DAG = data.scenario;
+                    const nodesCount = Object.keys(data.scenario.nodes || {}).length;
+                    if (previewBox) {
+                        previewBox.classList.remove('hidden');
+                        previewBox.innerText = `✅ "${data.scenario.title}" (${nodesCount} decision nodes ready)`;
+                    }
+                    if (exportBtn) {
+                        exportBtn.disabled = false;
+                        exportBtn.classList.remove('bg-slate-800', 'text-slate-400', 'border-slate-700', 'opacity-50', 'cursor-not-allowed');
+                        exportBtn.classList.add('bg-emerald-600/30', 'hover:bg-emerald-600/50', 'text-emerald-200', 'border-emerald-500/40');
+                    }
+                } else {
+                    alert('Scenario generation failed: ' + fmtApiError(data));
+                }
+            } catch (e) {
+                alert('Scenario generation error: ' + e);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = orig;
+            }
+        }
+
+        async function exportScenarioScormPackage() {
+            if (!ACTIVE_SCENARIO_DAG) {
+                alert('Generate a branching scenario DAG first.');
+                return;
+            }
+            const btn = document.getElementById('scenario-export-btn');
+            const passPct = parseInt(document.getElementById('scorm-gen-pass')?.value) || 70;
+            const orig = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Packaging...';
+            try {
+                const res = await fetch('/api/v1/scenario/export-scorm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ scenario_dag: ACTIVE_SCENARIO_DAG, pass_percentage: passPct })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'ok') {
+                    const link = document.createElement('a');
+                    link.href = data.download_url;
+                    link.download = data.package_name;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    fetchScormPackagesTable();
+                    alert(`🌿 NeuroBranch™ Simulation SCORM ZIP ready (${data.total_nodes} nodes, ${data.size_mb} MB)!`);
+                } else {
+                    alert('Scenario export failed: ' + fmtApiError(data));
+                }
+            } catch (e) {
+                alert('Scenario export error: ' + e);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = orig;
+            }
         }
 
         // =========================================================================
@@ -5961,20 +5812,43 @@
             updateHeaderAuthState();
         }
 
-        function updateHeaderAuthState() {
+        async function updateHeaderAuthState() {
+            const authText = document.getElementById('header-auth-text');
+            const authIcon = document.getElementById('header-auth-icon');
+            const authBtn = document.getElementById('header-auth-btn');
+            const logoutBtn = document.getElementById('header-logout-btn');
+            try {
+                const res = await fetch('/api/v1/auth/me', { credentials: 'same-origin' });
+                if (res.ok) {
+                    const data = await res.json();
+                    const activeUser = data.user || localStorage.getItem('neuroclips_user');
+                    if (activeUser && authText && authIcon) {
+                        authText.innerText = activeUser.includes('@') ? activeUser.split('@')[0] : activeUser;
+                        authIcon.innerText = '👤';
+                        if (authBtn) authBtn.title = `Signed in as ${activeUser}`;
+                        if (logoutBtn && activeUser !== 'local-dev') logoutBtn.classList.remove('hidden');
+                    }
+                    return;
+                }
+            } catch (e) {}
             try {
                 const user = localStorage.getItem('neuroclips_user');
-                const authText = document.getElementById('header-auth-text');
-                const authIcon = document.getElementById('header-auth-icon');
-                const authBtn = document.getElementById('header-auth-btn');
                 if (user && authText && authIcon) {
                     authText.innerText = user.includes('@') ? user.split('@')[0] : user;
                     authIcon.innerText = '👤';
-                    if (authBtn) {
-                        authBtn.title = `Logged in as ${user}. Click to manage session.`;
-                    }
+                    if (authBtn) authBtn.title = `Logged in as ${user}. Click to manage session.`;
                 }
             } catch (e) {}
+        }
+
+        async function logoutSession() {
+            try {
+                await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin' });
+            } catch (e) {}
+            try {
+                localStorage.removeItem('neuroclips_user');
+            } catch (e) {}
+            window.location.href = '/login';
         }
 
         // URL Routing initialization on page load
@@ -5982,6 +5856,10 @@
             const p = window.location.pathname.toLowerCase();
             if (p.includes('avatar')) {
                 switchStudioMode('avatar');
+            } else if (p.includes('voice')) {
+                switchStudioMode('voice');
+            } else if (p.includes('image')) {
+                switchStudioMode('image');
             } else if (p.includes('scorm')) {
                 switchStudioMode('scorm');
             } else if (p.includes('director')) {

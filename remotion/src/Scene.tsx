@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, interpolate, useCurrentFrame, Img } from "remotion";
+import { AbsoluteFill, interpolate, useCurrentFrame, Img, staticFile } from "remotion";
 import { SceneData } from "./MainVideo";
 import { Subtitles } from "./Subtitles";
 
@@ -11,13 +11,18 @@ export const Scene: React.FC<{ scene: SceneData; sceneIndex: number }> = ({
   const scale = interpolate(frame, [0, 120], [1.0, 1.15], {
     extrapolateRight: "clamp"
   });
+  const keyframeSrc = scene.keyframe_path
+    ? (/^(https?:|data:|file:)/i.test(scene.keyframe_path)
+        ? scene.keyframe_path
+        : staticFile(scene.keyframe_path))
+    : "";
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
       {/* Background Keyframe / Motion Visual */}
-      {scene.keyframe_path ? (
+      {keyframeSrc ? (
         <Img
-          src={scene.keyframe_path}
+          src={keyframeSrc}
           style={{
             width: "100%",
             height: "100%",

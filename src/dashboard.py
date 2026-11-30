@@ -706,6 +706,47 @@ class VoiceScriptExpandRequest(BaseModel):
     persona: Optional[str] = "maya_fintech"
     scenes_count: Optional[int] = 3
 
+
+class ImageGenerateRequest(BaseModel):
+    prompt: str
+    art_style: Optional[str] = "Cinematic 35mm (Volumetric Lighting)"
+    resolution: Optional[str] = "16:9_hd"
+    persona_id: Optional[str] = "maya_fintech"
+    include_persona_anchor: Optional[bool] = False
+
+
+@app.post("/api/v1/image/generate")
+async def generate_image_keyframe_api(req: ImageGenerateRequest):
+    """Synthesizes a real keyframe image via MediaGenerationEngine for Image Director Studio."""
+    clean_prompt = (req.prompt or "").strip()
+    if not clean_prompt:
+        raise HTTPException(status_code=400, detail="Visual scene prompt is required.")
+
+    full_prompt = f"{req.art_style}, {clean_prompt}" if req.art_style else clean_prompt
+    if req.include_persona_anchor and req.persona_id:
+        persona = get_persona_contract(req.persona_id)
+        full_prompt = f"{full_prompt}, featuring {persona.visual_continuity_anchor}"
+
+    out_filename = f"image_lab_{uuid.uuid4().hex[:8]}.png"
+    out_path = OUTPUT_DIR / out_filename
+    engine = MediaGenerationEngine()
+    ok = engine.generate_image(
+        prompt=full_prompt,
+        output_path=out_path,
+        resolution=req.resolution or "16:9_hd",
+        force_refresh=True,
+    )
+    if not ok or not out_path.exists():
+        raise HTTPException(status_code=500, detail="Failed to synthesize keyframe image.")
+
+    return {
+        "status": "ok",
+        "image_url": f"/static_renders/{out_filename}",
+        "filename": out_filename,
+        "resolution": req.resolution or "16:9_hd",
+        "art_style": req.art_style,
+    }
+
 @app.post("/api/v1/voice/expand-prompt")
 async def expand_prompt_to_voice_script(req: VoiceScriptExpandRequest):
     """
@@ -896,7 +937,10 @@ async def synthesize_document_speech_api(
     if not doc_upload:
         raise HTTPException(status_code=400, detail="No document file provided.")
 
-    pid = persona_id or voice or "maya_fintech"
+    raw_voice_or_pid = persona_id or voice or "maya_fintech"
+    is_tts_voice = "Neural" in str(raw_voice_or_pid)
+    pid = "maya_fintech" if (not persona_id and is_tts_voice) else raw_voice_or_pid
+    voice_override = voice if (voice and "Neural" in str(voice)) else None
     do_scorm = True if (export_scorm or package_scorm) else False
 
     temp_dir = OUTPUT_DIR / "temp_doc_uploads"
@@ -943,6 +987,7 @@ async def synthesize_document_speech_api(
         voice_contract = voice_director.synthesize_voice_contract(
             script=script_contract,
             persona=persona,
+            voice_override=voice_override,
             speech_rate=speech_rate,
             pitch=pitch,
             engine=engine_to_use,
@@ -962,11 +1007,11 @@ async def synthesize_document_speech_api(
                 course_description=f"Generated from {doc_upload.filename} with voice {persona.display_name}",
                 version="1.2"
             )
-            packager.add_module(1, "Main Lecture", "Decomposed audio narration")
+            packager.add_module("mod_doc_1", "Main Lecture", "Decomposed audio narration")
             for sc in script_scenes:
                 packager.add_lesson(
-                    module_id=1,
-                    lesson_id=sc.scene_id,
+                    module_id="mod_doc_1",
+                    lesson_id=f"lesson_doc_{sc.scene_id}",
                     lesson_title=sc.visual_description[:40],
                     topic="Document Audio",
                     description=sc.narration[:100],
@@ -1126,6 +1171,9 @@ class CustomSCORMBuildRequest(BaseModel):
     scorm_version: Optional[str] = "1.2"
     video_filename: Optional[str] = None
     intro_video_filename: Optional[str] = None
+    edu_category: Optional[str] = None
+    frame_template: Optional[str] = None
+    context_text: Optional[str] = None
 
 @app.post("/api/v1/scorm/custom-build")
 async def custom_scorm_build_api(req: CustomSCORMBuildRequest):
@@ -1165,12 +1213,18 @@ async def custom_scorm_build_api(req: CustomSCORMBuildRequest):
         elif v2.exists():
             video_file = v2
 
+    course_desc = (req.context_text or "").strip() or req.module_description or f"Curriculum module: {final_module_title}"
+    if req.edu_category or req.frame_template:
+        tags = " | ".join(t for t in [req.edu_category, req.frame_template] if t)
+        course_desc = f"[{tags}] {course_desc}".strip()
+
     packager = SCORMPackager(
         course_id=safe_course_id,
         course_title=req.course_title,
-        course_description=req.module_description or f"Curriculum module: {final_module_title}",
+        course_description=course_desc,
         version=req.scorm_version or "1.2",
-        intro_video_path=req.intro_video_filename
+        intro_video_path=req.intro_video_filename,
+        pass_percentage=req.pass_percentage or 70
     )
     packager.add_module(
         module_id=f"module_{m_num}",
@@ -1184,6 +1238,7 @@ async def custom_scorm_build_api(req: CustomSCORMBuildRequest):
         lesson_id=safe_lesson_id,
         lesson_title=final_lesson_title,
         topic=req.topic or clean_l_name,
+        description=(req.context_text or "").strip(),
         video_path=str(video_file) if video_file else None,
         lesson_number=l_num,
         lesson_name=clean_l_name
@@ -1429,15 +1484,17 @@ async def deploy_scorm_cloud_api(req: Dict[str, Any]):
     try:
         from src.scorm_cloud_client import SCORMCloudClient
         course_id = req.get("course_id", "COURSE_01")
-        pkg_name = req.get("package_filename") or req.get("zip_path")
-        if not pkg_name:
+        pkg_filename = req.get("package_filename")
+        zip_path = req.get("zip_path")
+        if not pkg_filename and not zip_path:
             raise HTTPException(status_code=400, detail="package_filename or zip_path is required.")
 
-        p_zip = EXPORTS_DIR / pkg_name
-        if not p_zip.exists():
-            p_zip = Path(pkg_name)
-        if not p_zip.exists():
-            raise HTTPException(status_code=404, detail=f"SCORM package not found: {pkg_name}")
+        if pkg_filename:
+            p_zip = resolve_within(EXPORTS_DIR, pkg_filename)
+        else:
+            p_zip = resolve_under_roots(str(zip_path), [EXPORTS_DIR, OUTPUT_DIR])
+        if not p_zip.is_file():
+            raise HTTPException(status_code=404, detail=f"SCORM package not found: {pkg_filename or zip_path}")
 
         client = SCORMCloudClient(
             app_id=req.get("scorm_app_id"),
@@ -1445,6 +1502,8 @@ async def deploy_scorm_cloud_api(req: Dict[str, Any]):
         )
         res = client.import_course_package(course_id, p_zip)
         return res
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -1479,7 +1538,7 @@ async def batch_curriculum_api(req: Dict[str, Any]):
             excel_path=excel_path,
             course_id=req.get("course_id", "FINTECH_AGENTS_15HR"),
             course_title=req.get("course_title", "AI Agents in FinTech Course"),
-            module_id=req.get("module_id"),
+            module_id=req.get("module_id") if req.get("module_id") is not None else req.get("module_num"),
             persona_id=req.get("persona_id", "maya_fintech"),
             resolution=req.get("resolution", "16:9_hd"),
             speech_rate=req.get("speech_rate", 1.0)
@@ -1798,18 +1857,25 @@ async def generate_avatar_video_api(req: AvatarVideoGenerateRequest):
     except Exception:
         duration = max(3.0, len(clean_script.split()) / 2.3)
 
-    # 3. Locate or create avatar portrait image
-    avatar_img_path = OUTPUT_DIR / "custom_avatar.png"
-    if not avatar_img_path.exists():
-        try:
-            from PIL import Image, ImageDraw
-            img = Image.new("RGBA", (500, 500), (15, 23, 42, 255))
-            d = ImageDraw.Draw(img)
-            d.ellipse([160, 80, 340, 260], fill=(56, 189, 248, 255))
-            d.ellipse([100, 260, 400, 520], fill=(99, 102, 241, 255))
-            img.save(avatar_img_path)
-        except Exception:
-            pass
+    # 3. Resolve requested avatar portrait or base presenter video
+    from src.config import AVATARS_DIR
+    selected_avatar_path: Optional[Path] = None
+    persona_key = (req.avatar_persona or "").strip().lower()
+    if persona_key in ("custom", "custom_upload") or (req.avatar_image_url and "custom_avatar" in req.avatar_image_url):
+        cand = OUTPUT_DIR / "custom_avatar.png"
+        if cand.exists():
+            selected_avatar_path = cand
+    elif persona_key:
+        for ext in (".mp4", ".png", ".jpg", ".jpeg", ".webp"):
+            for stem in (f"{persona_key}_base", persona_key):
+                cand = AVATARS_DIR / f"{stem}{ext}"
+                if cand.exists():
+                    selected_avatar_path = cand
+                    break
+            if selected_avatar_path:
+                break
+
+    fallback_avatar_img = OUTPUT_DIR / "custom_avatar.png"
 
     # 4. Determine Curtain Color
     curtain_active = req.curtain_active if req.curtain_active is not None else True
@@ -1844,8 +1910,9 @@ async def generate_avatar_video_api(req: AvatarVideoGenerateRequest):
             script=clean_script,
             audio_path=audio_path,
             output_path=output_path,
-            avatar_image_path=str(avatar_img_path) if avatar_img_path.exists() else None,
+            avatar_image_path=str(selected_avatar_path) if selected_avatar_path else None,
             is_3d_model=is_3d,
+            model_3d_path=req.model_3d_path,
             curtain_mode=curtain_mode,
             curtain_active=curtain_active,
             hand_gestures=gesture,
@@ -1855,10 +1922,21 @@ async def generate_avatar_video_api(req: AvatarVideoGenerateRequest):
         )
     except Exception as exc:
         print(f"[Avatar Animation Service Warning] Fallback to FFmpeg compositing ({exc})")
+        if not fallback_avatar_img.exists():
+            try:
+                from PIL import Image, ImageDraw
+                img = Image.new("RGBA", (500, 500), (15, 23, 42, 255))
+                d = ImageDraw.Draw(img)
+                d.ellipse([160, 80, 340, 260], fill=(56, 189, 248, 255))
+                d.ellipse([100, 260, 400, 520], fill=(99, 102, 241, 255))
+                img.save(fallback_avatar_img)
+            except Exception:
+                pass
+        portrait_for_fallback = selected_avatar_path if (selected_avatar_path and selected_avatar_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}) else fallback_avatar_img
         ffmpeg_cmd = [
             "ffmpeg", "-y",
             "-f", "lavfi", "-i", f"color=c={bg_color}:s=1280x720:d={duration}",
-            "-loop", "1", "-i", str(avatar_img_path.resolve()),
+            "-loop", "1", "-i", str(portrait_for_fallback.resolve()),
             "-i", str(audio_path.resolve()),
             "-filter_complex", overlay_filter,
             "-map", "[v_out]",
@@ -1969,6 +2047,14 @@ async def scorm_framework_build_api(req: SCORMFrameworkBuildRequest):
 
 @app.api_route("/director", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def serve_director_route():
+    return await serve_dashboard()
+
+@app.api_route("/voice", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def serve_voice_route():
+    return await serve_dashboard()
+
+@app.api_route("/image", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def serve_image_route():
     return await serve_dashboard()
 
 @app.api_route("/avatar", methods=["GET", "HEAD"], response_class=HTMLResponse)

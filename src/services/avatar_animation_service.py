@@ -311,7 +311,18 @@ class AvatarAnimationService:
         else:
             bg_color = "0x090D16"
 
-        scale_filter = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={bg_color}"
+        gesture = (hand_gestures or "subtle").lower()
+        if gesture == "explanatory":
+            # Offset presenter left to leave room for right-side callouts/diagrams.
+            box_w, box_h = int(width * 0.72), int(height * 0.92)
+            scale_filter = f"scale={box_w}:{box_h}:force_original_aspect_ratio=decrease,pad={width}:{height}:40:(oh-ih)/2:color={bg_color}"
+        elif gesture == "dynamic":
+            scale_filter = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={bg_color}"
+        elif gesture == "executive":
+            box_w, box_h = int(width * 0.85), int(height * 0.94)
+            scale_filter = f"scale={box_w}:{box_h}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={bg_color}"
+        else:
+            scale_filter = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={bg_color}"
 
         cmd = [
             "ffmpeg", "-y",
@@ -367,6 +378,7 @@ class AvatarAnimationService:
         output_path: Path,
         avatar_image_path: Optional[str] = None,
         is_3d_model: bool = False,
+        model_3d_path: Optional[str] = None,
         curtain_mode: str = "green",
         curtain_active: bool = True,
         hand_gestures: str = "subtle",

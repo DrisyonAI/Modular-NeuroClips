@@ -11,11 +11,11 @@ from typing import List, Optional, Dict, Any, Union
 from pydantic import BaseModel, Field
 
 try:
-    from src.config import EXPORTS_DIR, OUTPUT_DIR
+    from src.config import EXPORTS_DIR, OUTPUT_DIR, ASSETS_DIR
     from src.scorm.converter import build_canonical_course_document
     from src.scorm.packager import SCORMPackageBuilder
 except ImportError:
-    from config import EXPORTS_DIR, OUTPUT_DIR
+    from config import EXPORTS_DIR, OUTPUT_DIR, ASSETS_DIR
     from scorm.converter import build_canonical_course_document
     from scorm.packager import SCORMPackageBuilder
 
@@ -64,7 +64,8 @@ class SCORMPackager:
         course_description: str = "",
         version: str = "1.2",
         default_quiz_module_id: int = 1,
-        intro_video_path: Optional[str] = None
+        intro_video_path: Optional[str] = None,
+        pass_percentage: int = 70
     ):
         self.course_id = course_id
         self.course_title = course_title
@@ -72,6 +73,7 @@ class SCORMPackager:
         self.version = version
         self.default_quiz_module_id = default_quiz_module_id
         self.intro_video_path = intro_video_path
+        self.pass_percentage = pass_percentage
         self.modules: List[Dict[str, Any]] = []
 
     def add_module(
@@ -152,6 +154,18 @@ class SCORMPackager:
 
         # Resolve intro background video
         intro_vid = self.intro_video_path
+        if intro_vid and not Path(intro_vid).exists():
+            intro_name = Path(str(intro_vid)).name
+            for base_cand in (
+                OUTPUT_DIR / intro_name,
+                ASSETS_DIR / intro_name,
+                Path("scrom_reference") / intro_name,
+                Path(__file__).parent / "scorm" / "runtime" / "assets" / "videos" / intro_name,
+            ):
+                if base_cand.exists():
+                    intro_vid = base_cand
+                    break
+
         if not intro_vid or not Path(intro_vid).exists():
             # Check default reference location
             candidates = [
@@ -176,7 +190,7 @@ class SCORMPackager:
             course_description=self.course_description,
             modules_data=self.modules,
             default_quiz_module_id=self.default_quiz_module_id,
-            pass_percentage=70,
+            pass_percentage=self.pass_percentage,
             intro_video_path=intro_target_rel
         )
 

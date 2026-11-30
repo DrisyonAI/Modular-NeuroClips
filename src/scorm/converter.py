@@ -77,10 +77,12 @@ def build_canonical_course_document(
             if les.get("video_path") or les.get("video_filename"):
                 raw_v = les.get("video_path") or les.get("video_filename")
                 vid_name = Path(raw_v).name
+                raw_srt = les.get("srt_path")
+                captions_rel = f"assets/captions/{Path(raw_srt).name}" if raw_srt else None
                 vid_config = {
                     "src": f"assets/videos/{vid_name}",
-                    "poster": "assets/images/poster.jpg",
-                    "captions": "assets/captions/subtitles.vtt" if les.get("srt_path") else None,
+                    "poster": None,
+                    "captions": captions_rel,
                     "required": True,
                     "completionThreshold": 0.85
                 }

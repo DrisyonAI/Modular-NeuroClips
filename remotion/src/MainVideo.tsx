@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Audio, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
 import { Scene } from "./Scene";
 import { TitleCard } from "./TitleCard";
 import { AudioVisualizer } from "./AudioVisualizer";
@@ -15,25 +15,36 @@ export interface SceneData {
 
 export interface MainVideoProps {
   title: string;
-  art_style_preset: string;
+  art_style_preset?: string;
+  artStylePreset?: string;
   scenes: SceneData[];
   audio_path?: string;
+  audioPath?: string;
+  width?: number;
+  height?: number;
 }
 
 export const MainVideo: React.FC<MainVideoProps> = ({
   title,
   art_style_preset,
+  artStylePreset,
   scenes,
-  audio_path
+  audio_path,
+  audioPath
 }) => {
   const fps = 30;
   let currentFrame = 0;
+  const resolvedStyle = artStylePreset || art_style_preset || "Cinematic 35mm";
+  const rawAudio = audioPath || audio_path || "";
+  const resolvedAudio = rawAudio
+    ? (/^(https?:|data:|file:)/i.test(rawAudio) ? rawAudio : staticFile(rawAudio))
+    : "";
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#090d16" }}>
       {/* Title Card at beginning */}
       <Sequence from={0} durationInFrames={60}>
-        <TitleCard title={title} artStyle={art_style_preset} />
+        <TitleCard title={title} artStyle={resolvedStyle} />
       </Sequence>
 
       {/* Sequential Scenes */}
@@ -50,7 +61,7 @@ export const MainVideo: React.FC<MainVideoProps> = ({
       })}
 
       {/* Synchronized Voiceover Audio */}
-      {audio_path && <Audio src={audio_path} />}
+      {resolvedAudio && <Audio src={resolvedAudio} />}
 
       {/* Audio Visualizer Overlay */}
       <AudioVisualizer />

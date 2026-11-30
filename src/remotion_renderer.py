@@ -32,19 +32,40 @@ def render_with_remotion(
     aspect ratio exactly as the FFmpeg path did.
     """
     final_output_path = OUTPUT_DIR / output_filename
+    job_slug = Path(output_filename).stem
+    stage_dir = REMOTION_DIR / "public" / "renders" / job_slug
+    stage_dir.mkdir(parents=True, exist_ok=True)
+
+    staged_scenes = []
+    for idx, sc in enumerate(scenes):
+        sc_copy = dict(sc)
+        kf = sc_copy.get("keyframe_path")
+        if kf and Path(kf).is_file():
+            kf_p = Path(kf)
+            dest_name = f"kf_{idx}_{kf_p.name}"
+            shutil.copy2(kf_p, stage_dir / dest_name)
+            sc_copy["keyframe_path"] = f"renders/{job_slug}/{dest_name}"
+        staged_scenes.append(sc_copy)
+
+    staged_audio = ""
+    if audio_path and Path(audio_path).is_file():
+        aud_p = Path(audio_path)
+        aud_name = f"audio_{aud_p.name}"
+        shutil.copy2(aud_p, stage_dir / aud_name)
+        staged_audio = f"renders/{job_slug}/{aud_name}"
 
     props_data = {
         "title": title,
         "artStylePreset": art_style_preset,
-        "scenes": scenes,
-        "audioPath": str(Path(audio_path).resolve()) if audio_path else "",
+        "scenes": staged_scenes,
+        "audioPath": staged_audio,
         # The composition needs the canvas too, so React layers lay out against the
         # real frame instead of assuming 16:9.
         "width": width,
         "height": height
     }
 
-    props_file = OUTPUT_DIR / f"remotion_props_{Path(output_filename).stem}.json"
+    props_file = OUTPUT_DIR / f"remotion_props_{job_slug}.json"
     with open(props_file, "w", encoding="utf-8") as f:
         json.dump(props_data, f, indent=2)
 
@@ -59,16 +80,19 @@ def render_with_remotion(
         "--overwrite"
     ]
 
-    result = subprocess.run(
-        cmd,
-        cwd=str(REMOTION_DIR),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=180
-    )
+    try:
+        result = subprocess.run(
+            cmd,
+            cwd=str(REMOTION_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=180
+        )
 
-    if result.returncode != 0:
-        raise RuntimeError(f"Remotion render failed: {result.stderr or result.stdout}")
+        if result.returncode != 0:
+            raise RuntimeError(f"Remotion render failed: {result.stderr or result.stdout}")
+    finally:
+        shutil.rmtree(stage_dir, ignore_errors=True)
 
     return str(final_output_path)

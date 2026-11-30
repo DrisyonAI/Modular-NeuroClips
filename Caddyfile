@@ -2,7 +2,7 @@
 # Place in /etc/caddy/Caddyfile or append to your Caddy config.
 # Upstream is the docker compose port (docker-compose.yml: 127.0.0.1:8130 -> 8000).
 
-mnc.mytestbed.tech {
+neuroclips.mytestbed.tech, mnc.mytestbed.tech {
     # Automatic HTTPS with Let's Encrypt
     encode gzip zstd
 
