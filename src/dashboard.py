@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import subprocess
 import urllib.request
 import urllib.parse
@@ -9,6 +10,7 @@ import uuid
 import zipfile
 import asyncio
 import threading
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Union
 from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, UploadFile, File
@@ -538,25 +540,35 @@ async def export_voiceover_api(req: VoiceExportRequest):
 
 @app.post("/api/v1/script/upload-document")
 async def upload_script_document(file: UploadFile = File(...)):
-    """Ingests TXT, Markdown, SRT, VTT, or JSON script documents and returns cleaned narration text."""
-    contents = await read_upload_capped(file, 20 * MB)
-    try:
-        raw_text = contents.decode("utf-8")
-    except UnicodeDecodeError:
-        raw_text = contents.decode("latin-1", errors="ignore")
+    """Ingests TXT, Markdown, SRT, VTT, DOCX, PDF, PPTX, XLSX, HTML, or CSV and returns clean narration text."""
+    from src.document_parser import DocumentParser
 
-    # Clean VTT / SRT timestamps if subtitle file
-    if file.filename.endswith((".srt", ".vtt")):
-        lines = raw_text.splitlines()
-        clean_lines = []
-        for line in lines:
-            line = line.strip()
-            if not line or line.isdigit() or "-->" in line or line.startswith("WEBVTT"):
-                continue
-            clean_lines.append(line)
-        clean_text = " ".join(clean_lines)
-    else:
+    contents = await read_upload_capped(file, 25 * MB)
+    suffix = Path(file.filename or "upload.txt").suffix.lower() or ".txt"
+    if suffix == ".json":
+        try:
+            raw_text = contents.decode("utf-8")
+        except UnicodeDecodeError:
+            raw_text = contents.decode("latin-1", errors="ignore")
         clean_text = raw_text.strip()
+    elif suffix in DocumentParser.SUPPORTED_EXTENSIONS:
+        temp_dir = OUTPUT_DIR / "temp_doc_uploads"
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        temp_doc = temp_dir / f"script_{uuid.uuid4().hex}{suffix[:8]}"
+        try:
+            temp_doc.write_bytes(contents)
+            clean_text = DocumentParser.clean_prose(DocumentParser.extract_text(temp_doc))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Failed to parse document: {e}")
+        finally:
+            temp_doc.unlink(missing_ok=True)
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported format '{suffix}'. Supported: {', '.join(DocumentParser.SUPPORTED_EXTENSIONS)}, .json",
+        )
 
     word_count = len(clean_text.split())
     suggested_scenes = min(max(word_count // 35, 2), 16)
@@ -1340,6 +1352,166 @@ async def list_scorm_packages():
             })
     packages.sort(key=lambda x: x["created_at"], reverse=True)
     return {"packages": packages}
+
+
+SCORM_PREVIEW_ROOT = OUTPUT_DIR / ".scorm_previews"
+_MAX_PREVIEW_DIRS = 10
+_MAX_PREVIEW_ENTRIES = 1000
+_MAX_PREVIEW_UNCOMPRESSED_BYTES = 500 * MB
+
+
+def _safe_extract_scorm_zip(zip_path: Path, target_dir: Path) -> int:
+    """Safely extracts a SCORM .zip archive preventing zip-slip, symlinks, and zip bombs."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    root_resolved = target_dir.resolve()
+    total_bytes = 0
+    files_count = 0
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        infos = zf.infolist()
+        if len(infos) > _MAX_PREVIEW_ENTRIES:
+            raise HTTPException(status_code=400, detail="SCORM archive exceeds maximum entry count.")
+
+        for info in infos:
+            # Skip symlinks (POSIX mode 0o120000 stored in upper 16 bits)
+            if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                continue
+            rel = info.filename.lstrip("/")
+            if not rel or rel.startswith("..") or "\\.." in rel or "/.." in rel:
+                raise HTTPException(status_code=400, detail="Unsafe path detected inside SCORM archive.")
+            dest = (root_resolved / rel).resolve()
+            if dest != root_resolved and root_resolved not in dest.parents:
+                raise HTTPException(status_code=400, detail="Unsafe path traversal detected inside SCORM archive.")
+            if info.is_dir():
+                dest.mkdir(parents=True, exist_ok=True)
+                continue
+
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info, "r") as src_f, open(dest, "wb") as out_f:
+                while True:
+                    chunk = src_f.read(65536)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > _MAX_PREVIEW_UNCOMPRESSED_BYTES:
+                        raise HTTPException(status_code=413, detail="Extracted SCORM archive exceeds size limit.")
+                    out_f.write(chunk)
+            files_count += 1
+
+    return files_count
+
+
+def _inspect_scorm_manifest(preview_dir: Path) -> Dict[str, Any]:
+    """Reads imsmanifest.xml in an extracted SCORM directory to detect version, title, and launch href."""
+    manifest_path = preview_dir / "imsmanifest.xml"
+    scorm_version = "1.2"
+    title = preview_dir.name
+    launch_href = "index.html"
+    manifest_valid = False
+
+    if manifest_path.is_file():
+        try:
+            tree = ET.parse(str(manifest_path))
+            root = tree.getroot()
+            manifest_valid = True
+            for elem in root.iter():
+                tag = elem.tag.split("}")[-1].lower()
+                text = (elem.text or "").strip()
+                if tag == "schemaversion" and ("2004" in text or "1.3" in text):
+                    scorm_version = "2004"
+                elif tag == "title" and text and title == preview_dir.name:
+                    title = text
+                elif tag == "resource":
+                    href = (elem.attrib.get("href") or "").strip().lstrip("/")
+                    if href:
+                        launch_href = href
+        except ET.ParseError:
+            manifest_valid = False
+
+    try:
+        candidate = resolve_within(preview_dir, launch_href)
+        if not candidate.is_file():
+            launch_href = "index.html"
+    except HTTPException:
+        launch_href = "index.html"
+
+    return {
+        "scorm_version": scorm_version,
+        "title": title,
+        "launch_href": launch_href,
+        "manifest_valid": manifest_valid,
+    }
+
+
+def _prune_old_scorm_previews() -> None:
+    """Keeps disk usage bounded by retaining only the newest SCORM preview extractions."""
+    if not SCORM_PREVIEW_ROOT.exists():
+        return
+    dirs = [d for d in SCORM_PREVIEW_ROOT.iterdir() if d.is_dir()]
+    dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+    for old_dir in dirs[_MAX_PREVIEW_DIRS:]:
+        shutil.rmtree(old_dir, ignore_errors=True)
+
+
+@app.post("/api/v1/scorm/preview/{package_name}")
+async def prepare_scorm_preview(package_name: str):
+    """Safely extracts a SCORM .zip package for in-app scorm-again simulation."""
+    if not package_name.lower().endswith(".zip"):
+        raise HTTPException(status_code=400, detail="Only .zip SCORM packages can be previewed.")
+    zip_path = resolve_within(EXPORTS_DIR, package_name)
+    if not zip_path.is_file():
+        raise HTTPException(status_code=404, detail=f"SCORM package not found: {package_name}")
+
+    safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "_", zip_path.stem)[:40] or "scorm"
+    st = zip_path.stat()
+    preview_id = f"{safe_stem}_{st.st_mtime_ns}_{st.st_size}"
+    preview_dir = SCORM_PREVIEW_ROOT / preview_id
+
+    if not (preview_dir / "index.html").is_file() and not (preview_dir / "imsmanifest.xml").is_file():
+        shutil.rmtree(preview_dir, ignore_errors=True)
+        try:
+            files_count = _safe_extract_scorm_zip(zip_path, preview_dir)
+        except Exception:
+            shutil.rmtree(preview_dir, ignore_errors=True)
+            raise
+        _prune_old_scorm_previews()
+    else:
+        files_count = sum(1 for p in preview_dir.rglob("*") if p.is_file())
+
+    meta = _inspect_scorm_manifest(preview_dir)
+    launch_href = meta["launch_href"]
+    launch_target = resolve_within(preview_dir, launch_href)
+    if not launch_target.is_file():
+        raise HTTPException(status_code=400, detail="SCORM package is missing an HTML launch entrypoint.")
+
+    return {
+        "status": "ok",
+        "preview_id": preview_id,
+        "package_name": zip_path.name,
+        "title": meta["title"],
+        "scorm_version": meta["scorm_version"],
+        "manifest_valid": meta["manifest_valid"],
+        "files_count": files_count,
+        "launch_href": launch_href,
+        "launch_url": f"/scorm_preview/{preview_id}/{launch_href}",
+        "download_url": f"/static_exports/{zip_path.name}",
+    }
+
+
+@app.get("/scorm_preview/{preview_id}/{asset_path:path}")
+async def serve_scorm_preview_asset(preview_id: str, asset_path: str):
+    """Serves extracted SCORM package files same-origin for the embedded scorm-again player."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", preview_id):
+        raise HTTPException(status_code=400, detail="Invalid preview id.")
+    preview_dir = resolve_within(SCORM_PREVIEW_ROOT, preview_id)
+    if not preview_dir.is_dir():
+        raise HTTPException(status_code=404, detail="SCORM preview session expired or not found.")
+
+    rel_asset = asset_path or "index.html"
+    file_path = resolve_within(preview_dir, rel_asset)
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="SCORM preview asset not found.")
+    return FileResponse(str(file_path), headers={"X-Frame-Options": "SAMEORIGIN"})
 # -------------------------------------------------------------------------
 # BATCH SLIDE AUDIO PROCESSING (M{m}_T{t}_L{l}_Slide{s}.mp3)
 # Single definition per route. The Voice Director UI posts multipart to

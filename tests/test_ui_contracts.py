@@ -81,3 +81,19 @@ def test_dashboard_has_no_missing_dom_ids_or_stale_placeholder_media():
         for m in re.finditer(r'getElementById\(\s*["\']([^"\']+)["\']\s*\)', line):
             eid = m.group(1)
             assert eid in ids_defined, f"dashboard.html:{i} references missing DOM id #{eid}"
+
+
+def test_scorm_simulator_and_rich_upload_contracts():
+    """Verify scorm-again simulator modal, preview routes, and PPTX/PDF/DOCX upload accept rules."""
+    html = DASHBOARD_HTML.read_text(encoding="utf-8")
+    dashboard_py = (ROOT / "src" / "dashboard.py").read_text(encoding="utf-8")
+    doc_parser_py = (ROOT / "src" / "document_parser.py").read_text(encoding="utf-8")
+
+    for required in ("scorm-again", "scorm-simulator-modal", "scorm-sim-iframe", "openScormSimulator"):
+        assert required in html, f"Missing {required} in dashboard.html"
+    assert ".pptx" in html and ".xlsx" in html
+    assert '@app.post("/api/v1/scorm/preview/{package_name}")' in dashboard_py
+    assert '@app.get("/scorm_preview/{preview_id}/{asset_path:path}")' in dashboard_py
+    assert "Unsafe path traversal detected" in dashboard_py
+    assert "extract_text_with_markitdown" in doc_parser_py
+    assert "extract_text_from_pptx" in doc_parser_py

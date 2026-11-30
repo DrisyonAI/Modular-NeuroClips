@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Modular-NeuroClips Studio | Director & Production Workbench</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/scorm-again/dist/scorm-again.min.js" defer></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <script>
         tailwind.config = {
@@ -232,9 +233,9 @@
                                 <div class="flex items-center space-x-2">
                                     <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Empty = Silent Video</span>
                                     <label for="script-file-upload" class="text-[11px] text-brand-glow hover:underline cursor-pointer flex items-center gap-1 font-sans">
-                                        <span>📁</span> <span>Upload Document</span>
+                                        <span>📁</span> <span>Upload Document (.pptx, .pdf, .docx, .txt)</span>
                                     </label>
-                                    <input type="file" id="script-file-upload" class="hidden" accept=".txt,.md,.srt,.vtt,.json" onchange="handleScriptDocumentUpload(this)">
+                                    <input type="file" id="script-file-upload" class="hidden" accept=".txt,.md,.srt,.vtt,.json,.docx,.pdf,.pptx,.xlsx,.html,.htm,.csv" onchange="handleScriptDocumentUpload(this)">
                                     <span id="script-stats" class="text-[11px] font-mono text-brand-glow bg-slate-900 px-2 py-0.5 rounded border border-slate-800">0 words | ~0.0 min</span>
                                 </div>
                             </div>
@@ -854,9 +855,9 @@
                                 <label class="text-xs font-semibold text-slate-300">Narration Script & Directorial Cues</label>
                                 <div class="flex items-center space-x-3">
                                     <label for="voice-lab-file-upload" class="text-[10px] text-emerald-400 hover:underline cursor-pointer flex items-center gap-1 font-sans">
-                                        <span>📁</span> <span>Upload Document (.txt, .md, .srt)</span>
+                                        <span>📁</span> <span>Upload Document (.pptx, .pdf, .docx, .txt, .md)</span>
                                     </label>
-                                    <input type="file" id="voice-lab-file-upload" class="hidden" accept=".txt,.md,.srt,.vtt,.json" onchange="handleVoiceLabDocumentUpload(this)">
+                                    <input type="file" id="voice-lab-file-upload" class="hidden" accept=".txt,.md,.srt,.vtt,.json,.docx,.pdf,.pptx,.xlsx,.html,.htm,.csv" onchange="handleVoiceLabDocumentUpload(this)">
                                     <span id="voice-lab-stats" class="text-[11px] font-mono text-emerald-400">0 words | ~0.0 min</span>
                                 </div>
                             </div>
@@ -1072,16 +1073,16 @@
                             </h4>
                             <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono">Any File &bull; Any Voice</span>
                         </div>
-                        <p class="text-[11px] text-slate-400">Upload books, lecture notes, or reports (.txt, .md, .docx, .pdf). We slice into pedagogical scenes, apply FinTech pronunciation lexicons, and synthesize audio masters.</p>
+                        <p class="text-[11px] text-slate-400">Upload decks, books, lecture notes, or reports (.pptx, .docx, .pdf, .xlsx, .html, .txt, .md). We slice into pedagogical scenes, apply FinTech pronunciation lexicons, and synthesize audio masters.</p>
 
                         <div class="p-4 rounded-xl border-2 border-dashed border-emerald-500/40 bg-emerald-950/10 hover:bg-emerald-950/20 transition-all text-center space-y-2">
                             <div class="text-2xl">📥</div>
                             <div class="text-xs font-bold text-white">Drop Document Here or Browse</div>
-                            <p class="text-[10px] text-slate-400">Supports .txt, .md, .docx, .pdf &bull; up to 25MB</p>
+                            <p class="text-[10px] text-slate-400">Supports .pptx, .docx, .pdf, .xlsx, .html, .txt, .md &bull; up to 25MB</p>
                             <label for="doc-speech-file-input" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-md shadow-emerald-500/20">
                                 <span>📄</span> <span>Select Document</span>
                             </label>
-                            <input type="file" id="doc-speech-file-input" class="hidden" accept=".txt,.md,.docx,.pdf" onchange="handleDocFileSelected(this)">
+                            <input type="file" id="doc-speech-file-input" class="hidden" accept=".txt,.md,.srt,.vtt,.docx,.pdf,.pptx,.xlsx,.html,.htm,.csv" onchange="handleDocFileSelected(this)">
                             <div id="selected-doc-name" class="text-[11px] font-mono text-emerald-300 pt-1"></div>
                         </div>
 
@@ -2034,6 +2035,70 @@
 
     </main>
 
+    <!-- Local SCORM 1.2 / 2004 Simulator Modal (powered by scorm-again + offline shim) -->
+    <div id="scorm-simulator-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden flex items-center justify-center p-3 sm:p-5">
+        <div class="glass-panel rounded-2xl w-full max-w-7xl h-[92vh] flex flex-col border border-indigo-500/40 shadow-2xl shadow-indigo-500/15 overflow-hidden">
+            <div class="p-3.5 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/80">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="text-lg">🧪</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 id="scorm-sim-title" class="text-sm font-bold text-white truncate max-w-md">SCORM Local Simulator</h3>
+                            <span id="scorm-sim-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono border border-indigo-500/30">SCORM 1.2</span>
+                            <span id="scorm-sim-manifest-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30">Manifest OK</span>
+                            <span id="scorm-sim-engine-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono border border-slate-700">scorm-again</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Live same-origin LMS runtime harness inspecting CMI state transitions before cloud/LMS upload</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" onclick="reloadScormSimulator()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold">↻ Reload SCO</button>
+                    <button type="button" onclick="resetScormSimulatorCmi()" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold">🧹 Reset CMI</button>
+                    <button type="button" onclick="copyScormShareSummary()" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold">🔗 Share Review Card</button>
+                    <a id="scorm-sim-download-link" href="#" download class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">⬇️ Download ZIP</a>
+                    <button type="button" onclick="closeScormSimulator()" class="text-slate-400 hover:text-white text-lg font-bold px-2 py-1">&times;</button>
+                </div>
+            </div>
+
+            <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+                <div class="lg:col-span-8 bg-black relative min-h-[320px] border-b lg:border-b-0 lg:border-r border-slate-800">
+                    <iframe id="scorm-sim-iframe" title="SCORM Runtime Preview" class="w-full h-full border-0 bg-slate-950" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>
+                </div>
+                <div class="lg:col-span-4 flex flex-col min-h-0 bg-slate-950/90 p-3.5 space-y-3">
+                    <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase">Lesson Status</div>
+                            <div id="scorm-sim-status" class="text-emerald-400 font-bold truncate">not attempted</div>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase">Raw Score</div>
+                            <div id="scorm-sim-score" class="text-brand-glow font-bold">--</div>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase">Bookmark</div>
+                            <div id="scorm-sim-location" class="text-slate-200 truncate">--</div>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase">LMS Commits</div>
+                            <div id="scorm-sim-commits" class="text-indigo-300 font-bold">0</div>
+                        </div>
+                        <div class="col-span-2 p-2 rounded-lg bg-slate-900 border border-slate-800">
+                            <div class="text-[10px] text-slate-500 uppercase">Suspend Data</div>
+                            <div id="scorm-sim-suspend" class="text-slate-300 text-[10px] truncate">--</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-1.5">
+                        <span>📡 Live SCORM API Trace</span>
+                        <span id="scorm-sim-ready-pill" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">Waiting for SCO</span>
+                    </div>
+                    <div id="scorm-sim-log" class="flex-1 overflow-y-auto space-y-1.5 pr-1 text-[11px] font-mono text-slate-300">
+                        <div class="text-slate-500">Launch a SCORM package to inspect live LMSInitialize / LMSSetValue / LMSCommit events.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Interactive Quiz & Item Bank Modal -->
     <div id="quiz-modal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col border border-emerald-500/30 shadow-2xl shadow-emerald-500/10">
@@ -2629,12 +2694,14 @@
                 const res = await fetch('/api/v1/scorm/build-from-upload', { method: 'POST', body: fd });
                 const data = await res.json();
                 if (res.ok && data.status === 'ok') {
-                    box.className = 'text-xs rounded-lg p-2.5 font-mono bg-emerald-950/30 border border-emerald-500/40 text-emerald-300';
-                    box.innerHTML = '&#9989; ' + data.package_name + ' &middot; ' + data.size_mb + ' MB &middot; ' +
+                    box.className = 'text-xs rounded-lg p-2.5 font-mono bg-emerald-950/30 border border-emerald-500/40 text-emerald-300 flex flex-wrap items-center justify-between gap-2';
+                    box.innerHTML = '<span>&#9989; ' + escapeScormHtml(data.package_name) + ' &middot; ' + data.size_mb + ' MB &middot; ' +
                         data.video_count + ' video(s)' +
-                        (data.questions_count ? ' &middot; ' + data.questions_count + ' questions' : '') +
-                        ' &nbsp; <a class="underline font-bold" href="' + data.download_url +
-                        '" download="' + data.package_name + '">Download</a>';
+                        (data.questions_count ? ' &middot; ' + data.questions_count + ' questions' : '') + '</span>' +
+                        '<span class="flex items-center gap-2">' +
+                        '<button type="button" onclick="openScormSimulator(decodeURIComponent(\'' + encodeURIComponent(data.package_name) + '\'))" class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 font-bold hover:bg-emerald-500/30">▶ Simulate</button>' +
+                        '<a class="underline font-bold" href="' + escapeScormHtml(data.download_url) +
+                        '" download="' + escapeScormHtml(data.package_name) + '">Download</a></span>';
                     if (typeof fetchScormPackagesTable === 'function') fetchScormPackagesTable();
                 } else {
                     box.className = 'text-xs rounded-lg p-2.5 font-mono bg-rose-950/30 border border-rose-500/40 text-rose-300';
@@ -2762,23 +2829,272 @@
             }
         }
 
+        let activeScormSimMeta = null;
+        let scormSimCommits = 0;
+
+        function escapeScormHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, function (ch) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+            });
+        }
+
+        function appendScormSimLog(method, detail, level = 'info') {
+            const logEl = document.getElementById('scorm-sim-log');
+            if (!logEl) return;
+            if (logEl.children.length === 1 && logEl.textContent.includes('Launch a SCORM package')) {
+                logEl.innerHTML = '';
+            }
+            const colorMap = {
+                info: 'text-sky-300 border-slate-800',
+                ok: 'text-emerald-300 border-emerald-500/30',
+                warn: 'text-amber-300 border-amber-500/30',
+                err: 'text-rose-300 border-rose-500/30',
+            };
+            const row = document.createElement('div');
+            row.className = `p-1.5 rounded bg-slate-900/90 border ${colorMap[level] || colorMap.info}`;
+            const ts = new Date().toLocaleTimeString();
+            row.innerHTML = `<span class="text-slate-500">[${ts}]</span> <span class="font-bold">${escapeScormHtml(method)}</span> <span class="text-slate-300 break-all">${escapeScormHtml(detail)}</span>`;
+            logEl.prepend(row);
+            while (logEl.children.length > 80) {
+                logEl.removeChild(logEl.lastChild);
+            }
+        }
+
+        function updateScormSimBadges({ status, score, location, suspend, commitsIncrement = 0, readyText = null }) {
+            if (status !== undefined && status !== null) {
+                document.getElementById('scorm-sim-status').innerText = String(status);
+            }
+            if (score !== undefined && score !== null && score !== '') {
+                document.getElementById('scorm-sim-score').innerText = `${score}%`;
+            }
+            if (location !== undefined && location !== null && location !== '') {
+                document.getElementById('scorm-sim-location').innerText = String(location);
+            }
+            if (suspend !== undefined && suspend !== null && suspend !== '') {
+                document.getElementById('scorm-sim-suspend').innerText = String(suspend);
+            }
+            if (commitsIncrement > 0) {
+                scormSimCommits += commitsIncrement;
+                document.getElementById('scorm-sim-commits').innerText = String(scormSimCommits);
+            }
+            if (readyText) {
+                const pill = document.getElementById('scorm-sim-ready-pill');
+                pill.innerText = readyText;
+                pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30';
+            }
+        }
+
+        function createFallbackScormAPI(is2004) {
+            const store = {
+                'cmi.core.lesson_status': 'not attempted',
+                'cmi.completion_status': 'unknown',
+                'cmi.core.student_name': 'NeuroClips QA Reviewer',
+                'cmi.learner_name': 'NeuroClips QA Reviewer',
+            };
+            const onSet = (el, val) => {
+                store[el] = String(val);
+                appendScormSimLog(is2004 ? 'SetValue' : 'LMSSetValue', `${el} = ${val}`, 'info');
+                if (el === 'cmi.core.lesson_status' || el === 'cmi.completion_status' || el === 'cmi.success_status') {
+                    updateScormSimBadges({ status: val });
+                } else if (el === 'cmi.core.score.raw' || el === 'cmi.score.raw') {
+                    updateScormSimBadges({ score: val });
+                } else if (el === 'cmi.core.lesson_location' || el === 'cmi.location') {
+                    updateScormSimBadges({ location: val });
+                } else if (el === 'cmi.suspend_data') {
+                    updateScormSimBadges({ suspend: val });
+                }
+            };
+            if (is2004) {
+                return {
+                    Initialize: () => { appendScormSimLog('Initialize', '"" -> true', 'ok'); updateScormSimBadges({ readyText: 'Initialized' }); return 'true'; },
+                    GetValue: (el) => store[el] || '',
+                    SetValue: (el, val) => { onSet(el, val); return 'true'; },
+                    Commit: () => { appendScormSimLog('Commit', 'Persisted CMI state', 'ok'); updateScormSimBadges({ commitsIncrement: 1 }); return 'true'; },
+                    Terminate: () => { appendScormSimLog('Terminate', 'Session ended cleanly', 'ok'); return 'true'; },
+                    GetLastError: () => '0',
+                    GetErrorString: () => 'No error',
+                    GetDiagnostic: () => '',
+                };
+            }
+            return {
+                LMSInitialize: () => { appendScormSimLog('LMSInitialize', '"" -> true', 'ok'); updateScormSimBadges({ readyText: 'Initialized' }); return 'true'; },
+                LMSGetValue: (el) => store[el] || '',
+                LMSSetValue: (el, val) => { onSet(el, val); return 'true'; },
+                LMSCommit: () => { appendScormSimLog('LMSCommit', 'Persisted CMI state', 'ok'); updateScormSimBadges({ commitsIncrement: 1 }); return 'true'; },
+                LMSFinish: () => { appendScormSimLog('LMSFinish', 'Session ended cleanly', 'ok'); return 'true'; },
+                LMSGetLastError: () => '0',
+                LMSGetErrorString: () => 'No error',
+                LMSGetDiagnostic: () => '',
+            };
+        }
+
+        function initScormSimulatorRuntime(scormVersion) {
+            const is2004 = String(scormVersion || '1.2').startsWith('2004');
+            scormSimCommits = 0;
+            document.getElementById('scorm-sim-status').innerText = 'not attempted';
+            document.getElementById('scorm-sim-score').innerText = '--';
+            document.getElementById('scorm-sim-location').innerText = '--';
+            document.getElementById('scorm-sim-commits').innerText = '0';
+            document.getElementById('scorm-sim-suspend').innerText = '--';
+            const pill = document.getElementById('scorm-sim-ready-pill');
+            pill.innerText = 'Waiting for SCO';
+            pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono';
+
+            const settings = { autocommit: true, autocommitSeconds: 30, logLevel: 4 };
+            const engineBadge = document.getElementById('scorm-sim-engine-badge');
+            const hasScormAgain = is2004
+                ? typeof window.Scorm2004API === 'function'
+                : typeof window.Scorm12API === 'function';
+
+            if (hasScormAgain) {
+                try {
+                    engineBadge.innerText = 'scorm-again';
+                    const api = is2004 ? new window.Scorm2004API(settings) : new window.Scorm12API(settings);
+                    const bind = (ev, fn) => { if (typeof api.on === 'function') api.on(ev, fn); };
+                    if (is2004) {
+                        window.API_1484_11 = api;
+                        window.API = createFallbackScormAPI(false);
+                        if (typeof api.loadFromJSON === 'function') {
+                            api.loadFromJSON({ 'cmi.learner_id': 'reviewer_01', 'cmi.learner_name': 'NeuroClips Reviewer', 'cmi.entry': 'ab-initio' });
+                        }
+                        bind('Initialize', () => { appendScormSimLog('Initialize', 'scorm-again SCORM 2004 ready', 'ok'); updateScormSimBadges({ readyText: 'Initialized' }); });
+                        bind('SetValue.cmi.completion_status', (el, v) => { appendScormSimLog('SetValue', `${el} = ${v}`, 'info'); updateScormSimBadges({ status: v }); });
+                        bind('SetValue.cmi.success_status', (el, v) => { appendScormSimLog('SetValue', `${el} = ${v}`, 'ok'); updateScormSimBadges({ status: v }); });
+                        bind('SetValue.cmi.score.raw', (el, v) => { appendScormSimLog('SetValue', `${el} = ${v}`, 'ok'); updateScormSimBadges({ score: v }); });
+                        bind('SetValue.cmi.location', (el, v) => { appendScormSimLog('SetValue', `${el} = ${v}`, 'info'); updateScormSimBadges({ location: v }); });
+                        bind('SetValue.cmi.suspend_data', (el, v) => { appendScormSimLog('SetValue', `${el} (${String(v || '').length} bytes)`, 'info'); updateScormSimBadges({ suspend: v }); });
+                        bind('Commit', () => { appendScormSimLog('Commit', 'CMI committed', 'ok'); updateScormSimBadges({ commitsIncrement: 1 }); });
+                        bind('Terminate', () => appendScormSimLog('Terminate', 'Session terminated', 'ok'));
+                    } else {
+                        window.API = api;
+                        window.API_1484_11 = createFallbackScormAPI(true);
+                        if (typeof api.loadFromJSON === 'function') {
+                            api.loadFromJSON({ 'cmi.core.student_id': 'reviewer_01', 'cmi.core.student_name': 'NeuroClips Reviewer' });
+                        }
+                        bind('LMSInitialize', () => { appendScormSimLog('LMSInitialize', 'scorm-again SCORM 1.2 ready', 'ok'); updateScormSimBadges({ readyText: 'Initialized' }); });
+                        bind('LMSSetValue.cmi.core.lesson_status', (el, v) => { appendScormSimLog('LMSSetValue', `${el} = ${v}`, 'ok'); updateScormSimBadges({ status: v }); });
+                        bind('LMSSetValue.cmi.core.score.raw', (el, v) => { appendScormSimLog('LMSSetValue', `${el} = ${v}`, 'ok'); updateScormSimBadges({ score: v }); });
+                        bind('LMSSetValue.cmi.core.lesson_location', (el, v) => { appendScormSimLog('LMSSetValue', `${el} = ${v}`, 'info'); updateScormSimBadges({ location: v }); });
+                        bind('LMSSetValue.cmi.suspend_data', (el, v) => { appendScormSimLog('LMSSetValue', `${el} (${String(v || '').length} bytes)`, 'info'); updateScormSimBadges({ suspend: v }); });
+                        bind('LMSCommit', () => { appendScormSimLog('LMSCommit', 'CMI committed', 'ok'); updateScormSimBadges({ commitsIncrement: 1 }); });
+                        bind('LMSFinish', () => appendScormSimLog('LMSFinish', 'Session terminated', 'ok'));
+                    }
+                    return;
+                } catch (err) {
+                    appendScormSimLog('scorm-again Init', `Falling back to built-in shim: ${err}`, 'warn');
+                }
+            }
+            engineBadge.innerText = 'Built-in Shim';
+            window.API = createFallbackScormAPI(false);
+            window.API_1484_11 = createFallbackScormAPI(true);
+            appendScormSimLog('Runtime', 'scorm-again CDN offline; using built-in SCORM shim', 'warn');
+        }
+
+        async function openScormSimulator(packageName) {
+            if (!packageName) return;
+            const modal = document.getElementById('scorm-simulator-modal');
+            const logEl = document.getElementById('scorm-sim-log');
+            const iframe = document.getElementById('scorm-sim-iframe');
+            logEl.innerHTML = '<div class="text-slate-400">Extracting and validating SCORM package...</div>';
+            iframe.src = 'about:blank';
+            modal.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`/api/v1/scorm/preview/${encodeURIComponent(packageName)}`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'ok') {
+                    appendScormSimLog('Preview Error', fmtApiError(data), 'err');
+                    alert('Failed to launch SCORM simulator: ' + fmtApiError(data));
+                    return;
+                }
+                activeScormSimMeta = data;
+                document.getElementById('scorm-sim-title').innerText = data.title || data.package_name;
+                document.getElementById('scorm-sim-version-badge').innerText = `SCORM ${data.scorm_version}`;
+                const manBadge = document.getElementById('scorm-sim-manifest-badge');
+                manBadge.innerText = data.manifest_valid ? `Manifest OK (${data.files_count} files)` : 'Manifest Warning';
+                manBadge.className = data.manifest_valid
+                    ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30'
+                    : 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono border border-amber-500/30';
+                document.getElementById('scorm-sim-download-link').href = data.download_url;
+                document.getElementById('scorm-sim-download-link').download = data.package_name;
+
+                logEl.innerHTML = '';
+                initScormSimulatorRuntime(data.scorm_version);
+                appendScormSimLog('Launch', `${data.launch_href} (${data.package_name})`, 'info');
+                iframe.src = data.launch_url + `?t=${Date.now()}`;
+            } catch (e) {
+                appendScormSimLog('Network Error', String(e), 'err');
+                alert('SCORM simulator error: ' + e);
+            }
+        }
+
+        function reloadScormSimulator() {
+            if (!activeScormSimMeta) return;
+            const iframe = document.getElementById('scorm-sim-iframe');
+            appendScormSimLog('Reload', 'Reloading SCO frame with current CMI state', 'info');
+            iframe.src = activeScormSimMeta.launch_url + `?t=${Date.now()}`;
+        }
+
+        function resetScormSimulatorCmi() {
+            if (!activeScormSimMeta) return;
+            document.getElementById('scorm-sim-log').innerHTML = '';
+            initScormSimulatorRuntime(activeScormSimMeta.scorm_version);
+            appendScormSimLog('Reset', 'Cleared CMI state and restarted session', 'warn');
+            document.getElementById('scorm-sim-iframe').src = activeScormSimMeta.launch_url + `?t=${Date.now()}`;
+        }
+
+        async function copyScormShareSummary() {
+            if (!activeScormSimMeta) return;
+            const shareUrl = `${window.location.origin}/scorm?scorm_sim=${encodeURIComponent(activeScormSimMeta.package_name)}&ref=studio_share`;
+            const status = document.getElementById('scorm-sim-status').innerText;
+            const score = document.getElementById('scorm-sim-score').innerText;
+            const summary = [
+                `SCORM Review: ${activeScormSimMeta.title} (SCORM ${activeScormSimMeta.scorm_version})`,
+                `Package: ${activeScormSimMeta.package_name}`,
+                `Simulator Check -> Status: ${status} | Score: ${score} | Commits: ${scormSimCommits}`,
+                `Open Simulator: ${shareUrl}`,
+            ].join('\n');
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(summary);
+                    appendScormSimLog('Share', 'Copied stakeholder review summary & deep link', 'ok');
+                    alert('🔗 Copied SCORM review summary & deep link to clipboard!');
+                    return;
+                }
+            } catch (e) {}
+            prompt('Copy SCORM review summary:', summary);
+        }
+
+        function closeScormSimulator() {
+            document.getElementById('scorm-simulator-modal').classList.add('hidden');
+            document.getElementById('scorm-sim-iframe').src = 'about:blank';
+        }
+
         async function fetchScormPackagesTable() {
             try {
                 const res = await fetch('/api/v1/scorm/packages');
                 const data = await res.json();
                 const container = document.getElementById('scorm-packages-table');
                 if (data.packages && data.packages.length > 0) {
-                    container.innerHTML = data.packages.map(p => `
-                        <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between text-xs font-mono">
-                            <div>
-                                <div class="font-bold text-slate-200 truncate w-44" title="${p.filename}">${p.filename}</div>
+                    container.innerHTML = data.packages.map(p => {
+                        const encodedPkg = encodeURIComponent(p.filename);
+                        const safeName = escapeScormHtml(p.filename);
+                        return `
+                        <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs font-mono">
+                            <div class="min-w-0">
+                                <div class="font-bold text-slate-200 truncate w-36 sm:w-44" title="${safeName}">${safeName}</div>
                                 <span class="text-[10px] text-slate-500">${p.size_mb} MB</span>
                             </div>
-                            <a href="${p.download_url}" download class="px-2.5 py-1 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 font-bold transition-all">
-                                ⬇️ Download
-                            </a>
-                        </div>
-                    `).join('');
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="openScormSimulator(decodeURIComponent('${encodedPkg}'))" class="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 font-bold transition-all" title="Launch Local scorm-again Simulator">
+                                    ▶ Simulate
+                                </button>
+                                <a href="${escapeScormHtml(p.download_url)}" download class="px-2 py-1 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 font-bold transition-all">
+                                    ⬇️ ZIP
+                                </a>
+                            </div>
+                        </div>`;
+                    }).join('');
                 } else {
                     container.innerHTML = '<div class="text-slate-500 text-center py-4">No custom packages built yet.</div>';
                 }
@@ -2850,9 +3166,11 @@
                     link.click();
                     document.body.removeChild(link);
                     fetchScormPackagesTable();
-                    alert(`📦 Custom SCORM Package (${data.size_mb} MB) bundled for "${data.course_title}" / "${data.lesson_title || data.topic}" with Module ${data.module_number || data.module_id} Understanding Check (${data.questions_count} questions) and ready for LMS!`);
+                    if (confirm(`📦 Custom SCORM Package (${data.size_mb} MB) bundled for "${data.course_title}" / "${data.lesson_title || data.topic}" with Module ${data.module_number || data.module_id} Understanding Check (${data.questions_count} questions).\n\nLaunch Local SCORM Simulator now to verify LMS tracking?`)) {
+                        openScormSimulator(data.package_name);
+                    }
                 } else {
-                    alert('SCORM Packaging failed: ' + data.detail);
+                    alert('SCORM Packaging failed: ' + fmtApiError(data));
                 }
             } catch (e) {
                 alert('SCORM Packaging error: ' + e);
@@ -3374,9 +3692,12 @@
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
-                    alert(`📦 SCORM 1.2 Package (${data.size_mb} MB) bundled with Module ${modId} Quiz (${data.questions_count} questions) and ready for LMS!`);
+                    if (typeof fetchScormPackagesTable === 'function') fetchScormPackagesTable();
+                    if (confirm(`📦 SCORM 1.2 Package (${data.size_mb} MB) bundled with Module ${modId} Quiz (${data.questions_count} questions).\n\nLaunch Local SCORM Simulator now?`)) {
+                        openScormSimulator(data.package_name);
+                    }
                 } else {
-                    alert("SCORM export failed: " + data.detail);
+                    alert("SCORM export failed: " + fmtApiError(data));
                 }
             } catch (e) {
                 alert("SCORM Export error: " + e);
@@ -3586,7 +3907,7 @@
                     updateScriptMetrics();
                     alert(`📄 Ingested document '${data.filename}' (${data.word_count} words). Configured ${data.suggested_scenes} scene chunks!`);
                 } else {
-                    alert("Document upload failed: " + data.detail);
+                    alert("Document upload failed: " + fmtApiError(data));
                 }
             } catch (err) {
                 alert("Upload failed: " + err);
@@ -4827,7 +5148,7 @@
 
         async function submitUniversalDocSpeech() {
             if (!selectedDocSpeechFile) {
-                alert("Please select a document file (.txt, .md, .docx, .pdf) first.");
+                alert("Please select a document file (.pptx, .docx, .pdf, .xlsx, .html, .txt, .md) first.");
                 return;
             }
 
@@ -4888,7 +5209,10 @@
                         (data.scorm_download_url ? `\n📦 SCORM Package: ${data.scorm_download_url}` : '');
 
                     if (data.scorm_download_url) {
-                        alert(`✅ Document Audio & SCORM 1.2 Package Ready!\nScenes: ${sceneCount}\nSCORM URL: ${data.scorm_download_url}`);
+                        const pkgFile = data.scorm_download_url.split('/').pop();
+                        if (pkgFile && confirm(`✅ Document Audio & SCORM 1.2 Package Ready!\nScenes: ${sceneCount}\nSCORM URL: ${data.scorm_download_url}\n\nLaunch Local SCORM Simulator now?`)) {
+                            openScormSimulator(pkgFile);
+                        }
                     } else {
                         alert(`✅ Document audio synthesis complete!\nGenerated: ${audioFilename} (${sceneCount} scenes)`);
                     }
@@ -5676,7 +6000,9 @@
                     link.click();
                     document.body.removeChild(link);
                     fetchScormPackagesTable();
-                    alert(`🌿 NeuroBranch™ Simulation SCORM ZIP ready (${data.total_nodes} nodes, ${data.size_mb} MB)!`);
+                    if (confirm(`🌿 NeuroBranch™ Simulation SCORM ZIP ready (${data.total_nodes} nodes, ${data.size_mb} MB)!\n\nLaunch Local SCORM Simulator now to test branching & completion?`)) {
+                        openScormSimulator(data.package_name);
+                    }
                 } else {
                     alert('Scenario export failed: ' + fmtApiError(data));
                 }
@@ -5866,6 +6192,11 @@
                 switchStudioMode('video');
             }
             restoreLastUsedSetup();
+            const simPkg = new URLSearchParams(window.location.search).get('scorm_sim');
+            if (simPkg) {
+                switchStudioMode('scorm');
+                openScormSimulator(simPkg);
+            }
         });
 
         fetchGallery();
