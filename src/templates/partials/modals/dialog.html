@@ -1,0 +1,19 @@
+<!-- Non-blocking Toast Stack -->
+<div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- Shared Confirm / Prompt Dialog (Replaces browser confirm() / prompt()) -->
+<div id="app-dialog-modal" class="fixed inset-0 z-[70] drawer-backdrop hidden flex items-center justify-center p-4">
+    <div class="surface-panel rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl border border-slate-700/80">
+        <div class="space-y-1">
+            <h3 id="app-dialog-title" class="text-sm font-bold text-white">Confirm</h3>
+            <p id="app-dialog-message" class="text-xs text-slate-300 leading-relaxed whitespace-pre-line"></p>
+        </div>
+        <div id="app-dialog-input-wrap" class="hidden">
+            <input type="text" id="app-dialog-input" class="w-full surface-inset rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" id="app-dialog-cancel" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium">Cancel</button>
+            <button type="button" id="app-dialog-confirm" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Confirm</button>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,51 @@
+<!-- Studio Settings Slide-Over Drawer -->
+<div id="settings-modal" class="fixed inset-0 z-50 drawer-backdrop hidden flex justify-end">
+    <div class="surface-panel w-full max-w-md h-full flex flex-col border-l border-slate-800 shadow-2xl p-5 space-y-5 overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+                <h3 class="text-sm font-bold text-white">Studio Settings</h3>
+                <p class="text-[11px] text-slate-400">Stored locally in your browser session.</p>
+            </div>
+            <button type="button" id="btn-close-settings" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+        </div>
+
+        <div class="space-y-4 text-xs">
+            <div class="surface-inset rounded-xl p-4 space-y-3">
+                <div class="font-semibold text-white">ElevenLabs Voice API (Optional)</div>
+                <div class="space-y-1">
+                    <label for="elevenlabs-api-key" class="text-[11px] text-slate-400">API Key</label>
+                    <input type="password" id="elevenlabs-api-key" placeholder="xi_..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+                </div>
+                <div class="space-y-1">
+                    <label for="elevenlabs-voice-id" class="text-[11px] text-slate-400">Default Voice ID</label>
+                    <input type="text" id="elevenlabs-voice-id" value="21m00Tcm4TlvDq8ikWAM" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white font-mono">
+                </div>
+            </div>
+
+            <div class="surface-inset rounded-xl p-4 space-y-3">
+                <div class="font-semibold text-white">SCORM Cloud Deploy (Optional)</div>
+                <div class="space-y-1">
+                    <label for="scorm-cloud-app-id" class="text-[11px] text-slate-400">App ID</label>
+                    <input type="text" id="scorm-cloud-app-id" placeholder="Rustici SCORM Cloud App ID" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white font-mono">
+                </div>
+                <div class="space-y-1">
+                    <label for="scorm-cloud-secret-key" class="text-[11px] text-slate-400">Secret Key</label>
+                    <input type="password" id="scorm-cloud-secret-key" placeholder="SCORM Cloud Secret" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+                </div>
+            </div>
+
+            <div class="surface-inset rounded-xl p-4 space-y-2">
+                <label for="default-compiler-select" class="font-semibold text-white block">Default Video Compiler</label>
+                <select id="default-compiler-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+                    <option value="ffmpeg">FFmpeg (Fast CPU/GPU)</option>
+                    <option value="remotion">Remotion (React Motion Graphics)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 mt-auto">
+            <button type="button" id="btn-cancel-settings" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium">Cancel</button>
+            <button type="button" id="btn-save-settings" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">Save Settings</button>
+        </div>
+    </div>
+</div>

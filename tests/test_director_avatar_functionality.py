@@ -37,14 +37,8 @@ client = TestClient(app)
 
 
 def get_dashboard_html():
-    template_path = Path(__file__).resolve().parent.parent / "src" / "templates" / "dashboard.html"
-    if template_path.exists():
-        return template_path.read_text(encoding="utf-8")
-    dashboard_path = Path(__file__).resolve().parent.parent / "src" / "dashboard.py"
-    content = dashboard_path.read_text(encoding="utf-8")
-    m = re.search(r'return r"""(.*?)"""', content, re.DOTALL)
-    assert m is not None, "Could not locate HTML template in dashboard.py"
-    return m.group(1)
+    from tests.test_ui_contracts import _combined_template_html
+    return _combined_template_html()
 
 
 @pytest.fixture
@@ -366,31 +360,23 @@ def test_avatar_generate_video_api():
 # ---------------------------------------------------------------------------
 def test_director_and_avatar_studio_ui_structure():
     """
-    Verify the HTML dashboard contains:
-    - Step 1A: Visual Generation Prompt (#prompt-input) and reference media upload
-    - Step 1B: Voiceover Narration Script (#script-input) with 'Empty = Silent Video'
-    - Director Studio Video Output Player (#director-video-player) and Download Card (#director-output-card)
-    - 3D Avatar Input Module in Avatar Studio (#avatar-3d-file-input, #avatar-3d-model-path, #avatar-3d-status)
+    Verify the simplified unified Create workspace contains:
+    - Primary content input (#prompt-input), optional split narration (#script-input), reference upload
+    - Talking Head presenter panel (#avatar-page-file-input, #avatar-portrait-img, .curtain-btn)
+    - Output Preview card (#director-output-card, #director-video-player, #director-download-btn)
     """
     html = get_dashboard_html()
 
-    # Step 1A & 1B
-    assert 'id="prompt-input"' in html, "Missing #prompt-input for visual prompt"
-    assert "Visual Generation Prompt" in html
-    assert 'id="director-ref-upload"' in html, "Missing #director-ref-upload"
-    assert 'id="script-input"' in html, "Missing #script-input for voiceover script"
-    assert "Empty = Silent Video" in html
+    assert 'id="prompt-input"' in html
+    assert 'id="director-ref-upload"' in html
+    assert 'id="script-input"' in html
+    assert 'id="director-output-card"' in html
+    assert 'id="director-video-player"' in html
+    assert 'id="director-download-btn"' in html
+    assert 'id="director-pipeline-phase"' in html
 
-    # Director Studio Output Card
-    assert 'id="director-output-card"' in html, "Missing #director-output-card"
-    assert 'id="director-video-player"' in html, "Missing #director-video-player"
-    assert 'id="director-download-btn"' in html, "Missing #director-download-btn"
-    assert 'id="director-pipeline-phase"' in html, "Missing #director-pipeline-phase"
-
-    # Avatar Studio 3D Input Module
-    assert 'id="avatar-3d-file-input"' in html, "Missing #avatar-3d-file-input"
-    assert 'id="avatar-3d-model-path"' in html, "Missing #avatar-3d-model-path"
-    assert 'id="avatar-3d-status"' in html, "Missing #avatar-3d-status"
-    assert 'id="avatar-curtain-toggle"' in html, "Missing #avatar-curtain-toggle"
-    assert 'id="avatar-video-player"' in html, "Missing #avatar-video-player"
-    assert 'id="avatar-download-link"' in html, "Missing #avatar-download-link"
+    assert 'id="create-avatar-panel"' in html
+    assert 'id="avatar-page-file-input"' in html
+    assert 'id="avatar-portrait-img"' in html
+    assert 'data-curtain="green"' in html
+    assert 'data-curtain="white"' in html

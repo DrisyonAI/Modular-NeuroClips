@@ -77,6 +77,13 @@ class DocumentParser:
             converter = MarkItDown()
             result = converter.convert(str(file_path))
             markdown_text = getattr(result, "text_content", None) or getattr(result, "markdown", None) or ""
+            # Reject MarkItDown's generic ZipConverter fallback that dumps raw XML/paths.
+            if (
+                markdown_text.lstrip().startswith("Content from the zip file")
+                or "<p:sld" in markdown_text
+                or "<w:document" in markdown_text
+            ):
+                return None
             cleaned = cls._strip_markdown(markdown_text).strip()
             return cleaned or None
         except Exception:
@@ -210,9 +217,27 @@ class DocumentParser:
         if suffix == ".pdf":
             return cls.extract_text_from_pdf(file_path)
         if suffix == ".pptx":
-            return cls.extract_text_with_markitdown(file_path) or cls.extract_text_from_pptx(file_path)
+            try:
+                text = cls.extract_text_from_pptx(file_path)
+                if text.strip():
+                    return text
+            except ValueError:
+                md_text = cls.extract_text_with_markitdown(file_path)
+                if md_text:
+                    return md_text
+                raise
+            return cls.extract_text_with_markitdown(file_path) or ""
         if suffix == ".xlsx":
-            return cls.extract_text_with_markitdown(file_path) or cls.extract_text_from_xlsx(file_path)
+            try:
+                text = cls.extract_text_from_xlsx(file_path)
+                if text.strip():
+                    return text
+            except ValueError:
+                md_text = cls.extract_text_with_markitdown(file_path)
+                if md_text:
+                    return md_text
+                raise
+            return cls.extract_text_with_markitdown(file_path) or ""
         if suffix in [".html", ".htm"]:
             return cls.extract_text_with_markitdown(file_path) or cls.extract_text_from_html(file_path)
         if suffix == ".csv":

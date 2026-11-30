@@ -1,0 +1,60 @@
+<!-- Local SCORM 1.2 / 2004 Simulator Modal (scorm-again + built-in fallback shim) -->
+<div id="scorm-simulator-modal" class="fixed inset-0 z-50 drawer-backdrop hidden flex items-center justify-center p-3 sm:p-5">
+    <div class="surface-panel rounded-2xl w-full max-w-7xl h-[92vh] flex flex-col border border-indigo-500/40 shadow-2xl overflow-hidden">
+        <div class="p-3.5 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/80">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h3 id="scorm-sim-title" class="text-sm font-bold text-white truncate max-w-md">SCORM Local Simulator</h3>
+                    <span id="scorm-sim-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono border border-indigo-500/30">SCORM 1.2</span>
+                    <span id="scorm-sim-manifest-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30">Manifest OK</span>
+                    <span id="scorm-sim-engine-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono border border-slate-700">scorm-again</span>
+                </div>
+                <p class="text-[11px] text-slate-400">Inspect live LMS CMI tracking before uploading to SCORM Cloud or an external LMS.</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" id="btn-scorm-sim-reload" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium">Reload</button>
+                <button type="button" id="btn-scorm-sim-reset" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-medium">Reset CMI</button>
+                <button type="button" id="btn-scorm-sim-share" class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-medium">Share Review Link</button>
+                <a id="scorm-sim-download-link" href="#" download class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Download ZIP</a>
+                <button type="button" id="btn-scorm-sim-close" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+            </div>
+        </div>
+
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+            <div class="lg:col-span-8 bg-black relative min-h-[320px] border-b lg:border-b-0 lg:border-r border-slate-800">
+                <iframe id="scorm-sim-iframe" title="SCORM Runtime Preview" class="w-full h-full border-0 bg-slate-950" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>
+            </div>
+            <div class="lg:col-span-4 flex flex-col min-h-0 bg-slate-950/90 p-3.5 space-y-3">
+                <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                    <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-500 uppercase">Lesson Status</div>
+                        <div id="scorm-sim-status" class="text-emerald-400 font-bold truncate">not attempted</div>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-500 uppercase">Raw Score</div>
+                        <div id="scorm-sim-score" class="text-sky-300 font-bold">--</div>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-500 uppercase">Bookmark</div>
+                        <div id="scorm-sim-location" class="text-slate-200 truncate">--</div>
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-500 uppercase">LMS Commits</div>
+                        <div id="scorm-sim-commits" class="text-indigo-300 font-bold">0</div>
+                    </div>
+                    <div class="col-span-2 p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <div class="text-[10px] text-slate-500 uppercase">Suspend Data</div>
+                        <div id="scorm-sim-suspend" class="text-slate-300 text-[10px] truncate">--</div>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-1.5">
+                    <span>Live SCORM Trace</span>
+                    <span id="scorm-sim-ready-pill" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">Waiting</span>
+                </div>
+                <div id="scorm-sim-log" class="flex-1 overflow-y-auto space-y-1.5 pr-1 text-[11px] font-mono text-slate-300">
+                    <div class="text-slate-500">Launch a SCORM package to inspect live CMI API calls.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

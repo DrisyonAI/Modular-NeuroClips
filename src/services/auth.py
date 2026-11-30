@@ -170,7 +170,7 @@ login_throttle = LoginThrottle()
 
 
 def is_public_path(path: str) -> bool:
-    return path in PUBLIC_PATHS
+    return path in PUBLIC_PATHS or path.startswith("/static/css/")
 
 
 def safe_redirect_target(target: Optional[str]) -> str:

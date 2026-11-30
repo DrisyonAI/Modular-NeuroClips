@@ -17,136 +17,63 @@ from src.config import OUTPUT_DIR, EXPORTS_DIR
 
 
 def get_dashboard_html():
-    """Extracts the HTML served by dashboard.py or its template."""
-    template_path = Path(__file__).resolve().parent.parent / "src" / "templates" / "dashboard.html"
-    if template_path.exists():
-        return template_path.read_text(encoding="utf-8")
-    dashboard_path = Path(__file__).resolve().parent.parent / "src" / "dashboard.py"
-    content = dashboard_path.read_text(encoding="utf-8")
-    m = re.search(r'return r"""(.*?)"""', content, re.DOTALL)
-    assert m is not None, "Could not locate HTML template in dashboard.py"
-    return m.group(1)
+    """Renders the modular dashboard HTML via Jinja2 or fallback template aggregation."""
+    from tests.test_ui_contracts import _combined_template_html
+    return _combined_template_html()
 
 
 def test_wireframe_mode_switcher_tabs():
-    """Verify that all wireframe pages are registered in the top mode switcher."""
+    """Verify the 4 simplified primary studio workspaces exist in top navigation."""
     html = get_dashboard_html()
-    assert 'id="mode-btn-video"' in html, "Director Studio button missing"
-    assert 'id="mode-btn-avatar"' in html, "Avatar Studio button missing"
-    assert 'id="mode-btn-scorm"' in html, "SCORM Framework button missing"
-    assert 'Director Studio (Master Orchestrator)' in html
-    assert 'Avatar Studio (Presenter Lab)' in html
-    assert 'SCORM Framework & LMS' in html
+    assert 'id="mode-btn-create"' in html
+    assert 'id="mode-btn-batch"' in html
+    assert 'id="mode-btn-scorm"' in html
+    assert 'id="mode-btn-library"' in html
 
 
 def test_director_page_wireframe_specifications():
-    """Verify Page 1: Director Page elements from raw_plan.jpeg."""
+    """Verify Create workspace supports Video/Slide/Talking Head/Audio outputs, voices, prosody, and Pro controls."""
     html = get_dashboard_html()
-    
-    # 1. Wireframe Directorial rule: "Note Director let it be"
-    assert "Note: Director Let It Be" in html
-    assert "AUTONOMOUS" in html
 
-    # 2. Script input & cues
     assert 'id="prompt-input"' in html
-    assert "Director Cues:" in html
-    assert "[Pause 0.5s]" in html
-    assert "[Emphasis]" in html
-
-    # 3. Output Type: Video or Slide
+    assert 'id="speech-cues-bar"' in html
     assert 'id="output-card-video"' in html
     assert 'id="output-card-slide"' in html
-
-    # 4. Resolution selector
+    assert 'id="output-card-avatar"' in html
+    assert 'id="output-card-audio"' in html
     assert 'id="resolution-select"' in html
-    assert 'id="aspect-preview-box"' in html
-
-    # 5. Voice selection & prosody
     assert 'id="voice-select"' in html
     assert 'id="speed-slider"' in html
     assert 'id="pitch-slider"' in html
-
-    # 6. Scene chunking
     assert 'id="scene-slider"' in html
-    assert 'id="chunk-mode-auto"' in html
-
-    # 7. Background music [OFF / ON]
-    assert 'id="bgm-btn-on"' in html
-    assert 'id="bgm-btn-off"' in html
-
-    # 8. Motion graphics [OFF / ON]
-    assert 'id="motion-btn-on"' in html
-    assert 'id="motion-btn-off"' in html
+    assert 'id="bgm-chk"' in html
+    assert 'id="motion-graphics-chk"' in html
 
 
 def test_avatar_page_wireframe_specifications():
-    """Verify Page 2: Avatar Page elements from raw_plan.jpeg."""
+    """Verify Talking Head presenter panel inside Create workspace."""
     html = get_dashboard_html()
 
-    # Section ID & Header
-    assert 'id="mode-avatar-section"' in html
-    assert "Avatar Studio" in html
-    assert "Wireframe: Avathar Page" in html
-
-    # 1. Upload image
+    assert 'id="create-avatar-panel"' in html
     assert 'id="avatar-page-file-input"' in html
     assert 'id="avatar-portrait-img"' in html
-    assert "Click to Upload Avatar Photo" in html
-
-    # 2. Script for avatar to talk
-    assert 'id="avatar-script-input"' in html
-    assert "Script for Avatar to Talk" in html
-    assert 'id="avatar-script-stats"' in html
-
-    # 3. Voice selection & Audition
-    assert 'id="avatar-voice-select"' in html
-    assert 'id="avatar-audition-btn"' in html
-
-    # 4. Green / White curtain [OFF / ON]
-    assert 'id="avatar-curtain-toggle"' in html
-    assert 'id="curtain-btn-green"' in html
-    assert 'id="curtain-btn-white"' in html
-    assert "Green Screen" in html
-    assert "White Studio" in html
-
-    # 5. Future Google Flap / Flow 3D model
-    assert "Google Flap / Flow 3D" in html
-    assert 'id="avatar-3d-model-toggle"' in html
-
-    # 6. Hand gestures (-> Hand gestures)
-    assert 'id="gesture-btn-subtle"' in html
-    assert 'id="gesture-btn-explanatory"' in html
-    assert 'id="gesture-btn-dynamic"' in html
-    assert 'id="gesture-btn-executive"' in html
-
-    # 7. Generate Video action & Video player
-    assert 'id="avatar-generate-btn"' in html
-    assert 'id="avatar-video-player"' in html
-    assert 'id="avatar-download-link"' in html
+    assert 'data-curtain="green"' in html
+    assert 'data-curtain="white"' in html
+    assert 'data-gesture="subtle"' in html
+    assert 'data-gesture="executive"' in html
 
 
 def test_scorm_framework_page_wireframe_specifications():
-    """Verify Page 3: SCORM Framework Page elements from raw_plan.jpeg."""
+    """Verify simplified SCORM & LMS builder + Package Vault + Simulator controls."""
     html = get_dashboard_html()
 
-    # 1. Edu Category Tag: [Edu]
-    assert "[Edu Framework]" in html
-    assert 'id="scorm-edu-category-select"' in html
-
-    # 2. Pre-built Frame Select ("pre build frame select.")
-    assert "Pre-built Frame Select" in html
-    assert 'id="frame-card-micro"' in html
-    assert 'id="frame-card-master"' in html
-    assert 'id="frame-card-comp"' in html
-    assert 'id="frame-card-slide"' in html
-
-    # 3. Context Paste ("Context paste")
+    assert 'id="mode-scorm-section"' in html
+    assert 'id="scorm-gen-video-select"' in html
+    assert 'id="scorm-upload-file"' in html
     assert 'id="scorm-context-paste-input"' in html
-    assert "Context Paste" in html
-
-    # 4. Video Mapping & Download Action
-    assert 'id="scorm-custom-build-btn"' in html
+    assert 'id="scorm-build-primary-btn"' in html
     assert 'id="scorm-packages-table"' in html
+    assert 'id="scorm-simulator-modal"' in html
 
 
 def test_scorm_framework_packaging_logic(tmp_path):
@@ -203,16 +130,15 @@ def test_scorm_framework_packaging_logic(tmp_path):
 
 
 def test_director_phases_and_preflight():
-    """Verify Task 5, 6, 7: 4 phases, preflight summary, and settings modal."""
+    """Verify Simple/Pro workspace disclosure and settings drawer controls."""
     html = get_dashboard_html()
-    assert "Phase 1 — Content" in html
-    assert "Phase 2 — Format" in html
-    assert "Phase 3: Presentation" in html
-    assert "Phase 4: Render Engine & Compilation" in html
-    assert 'id="preflight-summary"' in html
+    assert 'id="toggle-simple-mode"' in html
+    assert 'id="toggle-pro-mode"' in html
+    assert 'id="create-pro-panel"' in html
     assert 'id="settings-modal"' in html
     assert 'id="elevenlabs-api-key"' in html
     assert 'id="elevenlabs-voice-id"' in html
+    assert 'id="scorm-cloud-app-id"' in html
     assert 'id="engine-select"' in html
 
 

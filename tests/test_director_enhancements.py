@@ -129,28 +129,27 @@ def test_director_fastapi_endpoints():
 
 
 def test_vault_video_state_model_in_dashboard_ui():
-    """Verify that Media Vault contains the 5-state video lifecycle model and guards."""
-    # The UI moved from an inline string in dashboard.py to src/templates/dashboard.html.
-    template_path = Path(__file__).resolve().parent.parent / "src" / "templates" / "dashboard.html"
-    content = template_path.read_text(encoding="utf-8")
+    """Verify that Media Library JS contains the 5-state video lifecycle model and guards."""
+    root = Path(__file__).resolve().parent.parent
+    lib_js = (root / "src" / "static" / "js" / "tabs" / "library.js").read_text(encoding="utf-8")
 
     # Verify State Machine presence
-    assert "setVideoCardState" in content
-    assert "onVideoLifecycleEvent" in content
-    assert "updateVaultRenderingCard" in content
-    assert "removeVaultRenderingCard" in content
+    assert "setVideoCardState" in lib_js
+    assert "onVideoLifecycleEvent" in lib_js
+    assert "updateVaultRenderingCard" in lib_js
+    assert "removeVaultRenderingCard" in lib_js
 
     # Verify 5 distinct states
     for state in ["RENDERING", "READY", "LOADING_VIDEO", "PLAYABLE", "ERROR"]:
-        assert state in content
+        assert state in lib_js
 
     # Verify HTML5 lifecycle events hooked
     for event in ["loadedmetadata", "loadeddata", "canplay", "waiting", "playing", "error"]:
-        assert event in content
+        assert event in lib_js
 
     # Verify single completion fetch guard
-    assert "LAST_FETCHED_COMPLETED_JOB_ID" in content
-    assert "CACHED_GALLERY_FINGERPRINT" in content
+    assert "LAST_FETCHED_COMPLETED_JOB_ID" in lib_js
+    assert "CACHED_GALLERY_FINGERPRINT" in lib_js
 
 
 def test_slide_mode_skips_video_rendering(tmp_path, monkeypatch):

@@ -13,9 +13,10 @@ import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Union
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, UploadFile, File
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, Request, UploadFile, File
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from src.config import (
@@ -39,6 +40,13 @@ app = FastAPI(title="Modular-NeuroClips Studio & VPS Control Plane", version="2.
 from src.services.auth_routes import install_auth
 install_auth(app)
 
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+APP_ASSET_VER = "2.7.0"
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/static_renders", StaticFiles(directory=str(OUTPUT_DIR)), name="static_renders")
 app.mount("/static_curriculum", StaticFiles(directory=str(CURRICULUM_OUTPUT_DIR)), name="static_curriculum")
 app.mount("/static_exports", StaticFiles(directory=str(EXPORTS_DIR)), name="static_exports")
@@ -2218,61 +2226,74 @@ async def scorm_framework_build_api(req: SCORMFrameworkBuildRequest):
     }
 
 @app.api_route("/director", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def serve_director_route():
-    return await serve_dashboard()
+async def serve_director_route(request: Request):
+    return await serve_dashboard(request, initial_mode="create")
 
 @app.api_route("/voice", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def serve_voice_route():
-    return await serve_dashboard()
+async def serve_voice_route(request: Request):
+    return await serve_dashboard(request, initial_mode="create", initial_output="audio")
 
 @app.api_route("/image", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def serve_image_route():
-    return await serve_dashboard()
+async def serve_image_route(request: Request):
+    return await serve_dashboard(request, initial_mode="create")
 
 @app.api_route("/avatar", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def serve_avatar_route():
-    return await serve_dashboard()
+async def serve_avatar_route(request: Request):
+    return await serve_dashboard(request, initial_mode="create", initial_output="avatar")
+
+@app.api_route("/batch", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def serve_batch_route(request: Request):
+    return await serve_dashboard(request, initial_mode="batch")
 
 @app.api_route("/scorm", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def serve_scorm_route():
-    return await serve_dashboard()
+async def serve_scorm_route(request: Request):
+    return await serve_dashboard(request, initial_mode="scorm")
+
+@app.api_route("/library", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def serve_library_route(request: Request):
+    return await serve_dashboard(request, initial_mode="library")
 
 @app.api_route("/login", methods=["GET", "POST", "HEAD"], response_class=HTMLResponse)
 @app.api_route("/signin", methods=["GET", "POST", "HEAD"], response_class=HTMLResponse)
-async def serve_login_route():
-    return await serve_login_page()
+async def serve_login_route(request: Request):
+    return await serve_login_page(request)
 
 
 # -------------------------------------------------------------
 # Web UI Portal Interface with SCORM & Visual Storyboard
 # -------------------------------------------------------------
-TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
-_DASHBOARD_HTML_CACHE: Optional[str] = None
-_LOGIN_HTML_CACHE: Optional[str] = None
 
 
-def get_dashboard_html() -> str:
-    """Loads and caches the dashboard HTML template from src/templates/dashboard.html."""
-    global _DASHBOARD_HTML_CACHE
-    if _DASHBOARD_HTML_CACHE is None:
-        template_path = TEMPLATES_DIR / "dashboard.html"
-        _DASHBOARD_HTML_CACHE = template_path.read_text(encoding="utf-8")
-    return _DASHBOARD_HTML_CACHE
+def get_dashboard_html(initial_mode: str = "create", initial_output: str = "video") -> str:
+    """Renders the modular dashboard HTML template via Jinja2."""
+    return templates.env.get_template("dashboard.html").render(
+        initial_mode=initial_mode,
+        initial_output=initial_output,
+        asset_ver=APP_ASSET_VER,
+    )
 
 
 def get_login_html() -> str:
-    """Loads and caches the login HTML template from src/templates/login.html."""
-    global _LOGIN_HTML_CACHE
-    if _LOGIN_HTML_CACHE is None:
-        template_path = TEMPLATES_DIR / "login.html"
-        _LOGIN_HTML_CACHE = template_path.read_text(encoding="utf-8")
-    return _LOGIN_HTML_CACHE
+    """Loads the login HTML template from src/templates/login.html."""
+    return (TEMPLATES_DIR / "login.html").read_text(encoding="utf-8")
 
 
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def serve_dashboard():
-    return get_dashboard_html()
+async def serve_dashboard(
+    request: Request,
+    initial_mode: str = "create",
+    initial_output: str = "video",
+):
+    return templates.TemplateResponse(
+        request,
+        "dashboard.html",
+        {
+            "initial_mode": initial_mode,
+            "initial_output": initial_output,
+            "asset_ver": APP_ASSET_VER,
+        },
+    )
 
 
-async def serve_login_page():
-    return get_login_html()
+async def serve_login_page(request: Request):
+    return HTMLResponse(get_login_html())

@@ -1,0 +1,40 @@
+<header class="surface-panel sticky top-0 z-40 border-b border-slate-800/80 px-4 sm:px-6 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand -->
+        <a href="/" class="flex items-center gap-2.5 group">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                <i data-lucide="clapperboard" class="w-4 h-4 text-white"></i>
+            </div>
+            <div>
+                <div class="text-sm font-bold tracking-tight text-white">Modular-NeuroClips</div>
+                <div class="text-[11px] text-slate-400">Course &amp; Video Studio</div>
+            </div>
+        </a>
+
+        <!-- Compact 4-Item Action Bar -->
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-new-project" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+                <i data-lucide="plus" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span>New Project</span>
+            </button>
+
+            <button type="button" id="header-ops-btn" title="Open System Telemetry &amp; Production Logs" class="px-3 py-1.5 rounded-lg surface-inset hover:border-slate-600 text-xs font-mono text-slate-300 inline-flex items-center gap-2 transition-colors">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="header-status-label">Idle</span>
+                <span class="text-slate-600">&bull;</span>
+                <span id="header-gpu-label" class="text-slate-400">GPU --</span>
+            </button>
+
+            <button type="button" id="btn-open-settings" title="API Keys &amp; Studio Defaults" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Settings</span>
+            </button>
+
+            <div class="flex items-center gap-1.5 pl-1 border-l border-slate-800">
+                <span id="header-user-badge" class="hidden text-[11px] font-mono text-slate-400 px-2 py-1 rounded bg-slate-900 border border-slate-800"></span>
+                <a id="header-login-link" href="/login" class="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 text-xs font-semibold">Sign In</a>
+                <button type="button" id="header-logout-btn" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-medium">Sign Out</button>
+            </div>
+        </div>
+    </div>
+</header>
