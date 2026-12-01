@@ -14,6 +14,7 @@ export interface SceneData {
   scene_id: number;
   title?: string;
   keyframe_path?: string;
+  end_frame_path?: string;
   clip_path?: string;
   visual_prompt: string;
   motion_prompt: string;
@@ -21,17 +22,27 @@ export interface SceneData {
   output_type?: string;
   duration_seconds: number;
   word_timings?: WordTiming[];
+  archetype?: "hook" | "stat" | "pills" | "cta" | "workflow";
+  visual_mode?: "broll" | "anime_keyframe" | "motion_graphics" | "slide_diagram";
+  mascot_layout?: "hero_spotlight" | "pip_corner" | "hidden";
+  mascot_emotion?: "neutral" | "excited" | "pointing" | "thinking";
+  camera_fx?: "speed_lines" | "whip_zoom" | "slow_drift";
+  theme_preset?: string;
+  critical_text?: string[];
 }
 
 export interface MainVideoProps {
   title: string;
   art_style_preset?: string;
   artStylePreset?: string;
+  themePreset?: string;
   scenes: SceneData[];
   audio_path?: string;
   audioPath?: string;
   avatarPath?: string;
   avatarLayout?: string;
+  avatarPersona?: string;
+  mascotSprites?: Record<string, string>;
   burnSubtitles?: boolean;
   bgmPath?: string;
   sfxPath?: string;
@@ -56,11 +67,14 @@ export const MainVideo: React.FC<MainVideoProps> = ({
   title,
   art_style_preset,
   artStylePreset,
+  themePreset = "digital_grid",
   scenes,
   audio_path,
   audioPath,
   avatarPath,
   avatarLayout = "pip_bottom_right",
+  avatarPersona = "maya_fintech",
+  mascotSprites = {},
   burnSubtitles = true,
   bgmPath,
   sfxPath,
@@ -122,7 +136,10 @@ export const MainVideo: React.FC<MainVideoProps> = ({
             sceneIndex={idx}
             totalScenes={scenes.length}
             burnSubtitles={burnSubtitles}
-            hasAvatarOverlay={Boolean(resolvedAvatar)}
+            hasAvatarOverlay={Boolean(resolvedAvatar) || avatarPersona.startsWith("anime_")}
+            avatarPersona={avatarPersona}
+            mascotSprites={mascotSprites}
+            themePreset={sc.theme_preset || themePreset}
           />
         </Sequence>
       ))}

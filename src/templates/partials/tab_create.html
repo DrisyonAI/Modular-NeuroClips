@@ -54,7 +54,15 @@
                 <button type="button" data-cue="[protip] " class="px-2 py-0.5 rounded surface-inset text-[11px] font-mono text-slate-300 hover:text-sky-300">[protip]</button>
             </div>
 
-            <textarea id="prompt-input" rows="5" placeholder="Describe what you want to create, paste a narration script, or import a .pptx / .pdf / .docx / .txt file..." class="w-full surface-inset rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 leading-relaxed"></textarea>
+            <!-- 1-Click Starter Prompts -->
+            <div id="starter-prompts-bar" class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] uppercase tracking-wider text-slate-500 mr-1">Starters:</span>
+                <button type="button" data-starter="hackathon" class="starter-chip px-2 py-0.5 rounded-full bg-slate-800/80 hover:bg-sky-500/20 border border-slate-700 hover:border-sky-500/40 text-[11px] text-slate-300">9:16 Event Promo Reel</button>
+                <button type="button" data-starter="sap" class="starter-chip px-2 py-0.5 rounded-full bg-slate-800/80 hover:bg-sky-500/20 border border-slate-700 hover:border-sky-500/40 text-[11px] text-slate-300">SAP Business AI Intro</button>
+                <button type="button" data-starter="launch" class="starter-chip px-2 py-0.5 rounded-full bg-slate-800/80 hover:bg-sky-500/20 border border-slate-700 hover:border-sky-500/40 text-[11px] text-slate-300">SaaS Feature Drop</button>
+            </div>
+
+            <textarea id="prompt-input" rows="5" placeholder="Describe what you want to create (Cmd/Ctrl+Enter to render), paste a script, or import a .pptx / .pdf / .docx file..." class="w-full surface-inset rounded-xl p-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 leading-relaxed"></textarea>
         </div>
 
         <!-- Step 2: Presenter & Format -->
@@ -128,6 +136,8 @@
                             <option value="alex_enterprise">Alex (Enterprise Architect)</option>
                             <option value="elena_compliance">Elena (Risk &amp; Compliance)</option>
                             <option value="srinivas_cloud">Srinivas (Cloud &amp; AI)</option>
+                            <option value="anime_spark">Spark (Anime AI Host)</option>
+                            <option value="anime_sensei">Kenji (Anime Tech Sensei)</option>
                         </select>
                     </div>
                     <div class="sm:col-span-4 space-y-1">
@@ -181,11 +191,15 @@
 
             <!-- Dual Visual / Spoken Split + Reference Upload -->
             <div class="space-y-2">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <label for="script-input" class="text-[11px] text-slate-400">Dedicated Voiceover Script (optional override; leave blank to narrate main prompt)</label>
-                    <label for="director-ref-upload" class="text-[11px] text-sky-400 hover:underline cursor-pointer">Attach Ref Image/Clip</label>
+                    <div class="flex items-center gap-3">
+                        <button type="button" id="btn-pick-existing-ref" class="text-[11px] text-indigo-300 hover:underline">Pick Existing</button>
+                        <label for="director-ref-upload" class="text-[11px] text-sky-400 hover:underline cursor-pointer">Attach Ref Image/Clip</label>
+                    </div>
                     <input type="file" id="director-ref-upload" class="hidden" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm">
                 </div>
+                <div id="ref-picker-tray" class="hidden grid grid-cols-3 sm:grid-cols-6 gap-2 p-2 rounded-lg surface-inset"></div>
                 <textarea id="script-input" rows="2" placeholder="Optional separate voiceover line if main box describes visuals only..." class="w-full surface-inset rounded-lg p-2.5 text-xs text-white placeholder-slate-500"></textarea>
                 <div id="director-ref-status" class="hidden text-[11px] font-mono text-emerald-300"></div>
                 <input type="hidden" id="director-ref-url" value="">

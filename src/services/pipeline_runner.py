@@ -15,6 +15,7 @@ from src.services.audio_service import (
     translate_narration_text,
     resolve_video_path,
 )
+from src.services.director_decisions import decide_scene_direction, resolve_theme_preset
 from src.services.job_manager import job_manager
 from src.services.video_generation_service import VideoGenerationService
 
@@ -175,6 +176,16 @@ def run_production_pipeline(
                 if not narration_text:
                     burn_subtitles = False
 
+        # DIRECTOR DECISION PASS: assign non-repetitive scene archetypes, mascot pose/layout & camera FX
+        decide_scene_direction(
+            scenes,
+            width=width,
+            height=height,
+            avatar_persona=avatar_persona,
+            avatar_layout=avatar_layout,
+            art_style=art_style,
+        )
+
         # MILESTONES 3 & 4: KEYFRAMES & ANIMATION (Matched strictly to measured scene durations)
         clip_paths: List[str] = []
         keyframe_paths: List[str] = []
@@ -297,7 +308,7 @@ def run_production_pipeline(
                 )
                 stock_clip_path = OUTPUT_DIR / f"scene_{scene_id}_{job_id}_clip.mp4"
                 stock_hit = None
-                if not ref_image_path:
+                if not ref_image_path and scene.get("visual_mode", "broll") == "broll":
                     stock_hit = vgs.adapter.try_fetch_stock_broll_clip(
                         prompt=vis_prompt,
                         output_clip_path=stock_clip_path,
@@ -370,14 +381,18 @@ def run_production_pipeline(
             if custom_p.exists():
                 avatar_img_path = str(custom_p)
 
+        theme_preset = resolve_theme_preset(art_style)
         remotion_meta = {
             "title": title,
             "art_style_preset": art_style,
+            "theme_preset": theme_preset,
+            "avatar_persona": avatar_persona,
             "scenes": [
                 {
                     "scene_id": sc.get("scene_id", i + 1),
                     "title": sc.get("title", ""),
                     "keyframe_path": keyframe_paths[i] if i < len(keyframe_paths) else "",
+                    "end_frame_path": sc.get("end_frame_path", ""),
                     "clip_path": clip_paths[i] if i < len(clip_paths) else "",
                     "visual_prompt": sc.get("visual_prompt", ""),
                     "motion_prompt": sc.get("motion_prompt", ""),
@@ -385,6 +400,13 @@ def run_production_pipeline(
                     "output_type": sc.get("output_type") or output_type,
                     "duration_seconds": sc.get("duration_seconds", 4),
                     "word_timings": sc.get("word_timings") or [],
+                    "archetype": sc.get("archetype", "hook"),
+                    "visual_mode": sc.get("visual_mode", "broll"),
+                    "mascot_layout": sc.get("mascot_layout", "hidden"),
+                    "mascot_emotion": sc.get("mascot_emotion", "neutral"),
+                    "camera_fx": sc.get("camera_fx", "slow_drift"),
+                    "theme_preset": sc.get("theme_preset", theme_preset),
+                    "critical_text": sc.get("critical_text") or [],
                 }
                 for i, sc in enumerate(scenes)
             ],
@@ -406,6 +428,63 @@ def run_production_pipeline(
             height=height,
             background_music=background_music,
         )
+
+        # Persist Recreate sidecar (.meta.json) + render learning log (render_log.jsonl)
+        try:
+            import json
+            sidecar_data = {
+                "job_id": job_id,
+                "title": title,
+                "topic": topic or title,
+                "art_style": art_style,
+                "theme_preset": theme_preset,
+                "resolution": resolution,
+                "width": width,
+                "height": height,
+                "language": language,
+                "voice": voice,
+                "speech_rate": speech_rate,
+                "compiler_engine": compiler_engine,
+                "avatar_persona": avatar_persona,
+                "avatar_layout": avatar_layout,
+                "burn_subtitles": burn_subtitles,
+                "background_music": background_music,
+                "motion_graphics": motion_graphics,
+                "output_type": output_type,
+                "created_at": time.time(),
+                "scenes": [
+                    {
+                        "scene_id": sc.get("scene_id", i + 1),
+                        "title": sc.get("title", ""),
+                        "visual_prompt": sc.get("visual_prompt", ""),
+                        "motion_prompt": sc.get("motion_prompt", ""),
+                        "narration": sc.get("narration", ""),
+                        "archetype": sc.get("archetype"),
+                        "mascot_layout": sc.get("mascot_layout"),
+                        "mascot_emotion": sc.get("mascot_emotion"),
+                        "duration_seconds": sc.get("duration_seconds", 4),
+                    }
+                    for i, sc in enumerate(scenes)
+                ],
+            }
+            Path(f"{final_video}.meta.json").write_text(
+                json.dumps(sidecar_data, indent=2), encoding="utf-8"
+            )
+            log_line = {
+                "job_id": job_id,
+                "title": title,
+                "theme": theme_preset,
+                "resolution": resolution,
+                "engine": compiler_engine,
+                "persona": avatar_persona,
+                "scene_count": len(scenes),
+                "total_duration_sec": round(sum(float(s.get("duration_seconds", 4)) for s in scenes), 2),
+                "created_at": time.time(),
+            }
+            with open(OUTPUT_DIR / "render_log.jsonl", "a", encoding="utf-8") as lf:
+                lf.write(json.dumps(log_line) + "\n")
+        except Exception:
+            pass
 
         # MILESTONE 6: COMPLETE
         job_manager.complete_job(job_id, final_video)

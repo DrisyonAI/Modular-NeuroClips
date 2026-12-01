@@ -33,6 +33,8 @@ export const BUILTIN_PERSONAS = [
     { persona_id: 'elena_compliance', display_name: 'Elena (Risk & Compliance)', canonical_voice: 'en-GB-SoniaNeural', is_custom: false },
     { persona_id: 'david_mentor', display_name: 'David (Technical Mentor)', canonical_voice: 'en-US-ChristopherNeural', is_custom: false },
     { persona_id: 'srinivas_cloud', display_name: 'Srinivas (Cloud & AI)', canonical_voice: 'en-IN-PrabhatNeural', is_custom: false },
+    { persona_id: 'anime_spark', display_name: 'Spark (Anime AI Host)', canonical_voice: 'en-IN-NeerjaNeural', is_custom: false },
+    { persona_id: 'anime_sensei', display_name: 'Kenji (Anime Tech Sensei)', canonical_voice: 'en-US-GuyNeural', is_custom: false },
 ];
 
 export async function loadBackendPresets() {
@@ -65,12 +67,19 @@ export function populatePresetControls(presets) {
     }
 
     const styleSelect = $('art-style-select');
-    if (styleSelect && Array.isArray(presets.art_styles)) {
+    if (styleSelect) {
         const current = styleSelect.value;
-        styleSelect.innerHTML = presets.art_styles
-            .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
-            .join('');
-        if (current && presets.art_styles.includes(current)) styleSelect.value = current;
+        const themeLabels = presets.design_themes
+            ? Object.values(presets.design_themes).map((t) => t.label).filter(Boolean)
+            : [];
+        const baseStyles = Array.isArray(presets.art_styles) ? presets.art_styles : [];
+        const allStyles = [...themeLabels, ...baseStyles.filter((s) => !themeLabels.includes(s))];
+        if (allStyles.length) {
+            styleSelect.innerHTML = allStyles
+                .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+                .join('');
+            if (current && allStyles.includes(current)) styleSelect.value = current;
+        }
     }
 
     const resSelect = $('resolution-select');

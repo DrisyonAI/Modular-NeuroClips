@@ -66,6 +66,7 @@ from src.services.audio_service import (
 )
 from src.services.job_manager import job_manager, MILESTONES
 from src.services.pipeline_runner import run_production_pipeline
+from src.services.director_decisions import DESIGN_THEMES
 from src.services.path_safety import read_upload_capped, resolve_within, resolve_under_roots
 
 MB = 1024 * 1024
@@ -1816,20 +1817,56 @@ async def get_active_job_api():
         "logs": []
     }
 
+def _gallery_state_path() -> Path:
+    return OUTPUT_DIR / ".gallery_state.json"
+
+
+def _load_gallery_favorites() -> set:
+    p = _gallery_state_path()
+    if not p.is_file():
+        return set()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return set(data.get("favorites") or [])
+    except Exception:
+        return set()
+
+
+def _save_gallery_favorites(favs: set) -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    _gallery_state_path().write_text(
+        json.dumps({"favorites": sorted(favs)}, indent=2), encoding="utf-8"
+    )
+
+
+class FavoriteToggleRequest(BaseModel):
+    filename: str
+    favorited: bool = True
+
+
 @app.get("/api/v1/gallery")
 async def list_gallery_videos(session_job_id: Optional[str] = None):
     videos = []
+    favorites = _load_gallery_favorites()
     if OUTPUT_DIR.exists():
         # 1. Rendered MP4 Videos
         for file in sorted(OUTPUT_DIR.glob("*.mp4"), key=lambda f: f.stat().st_mtime, reverse=True):
             if session_job_id and session_job_id not in file.name:
                 continue
-                
+
             stat = file.stat()
             audio_url = None
             audio_filename = None
             srt_url = None
             srt_filename = None
+            meta_obj = None
+
+            meta_path = Path(f"{file}.meta.json")
+            if meta_path.is_file():
+                try:
+                    meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
+                except Exception:
+                    meta_obj = None
 
             parts = file.stem.split("_")
             if len(parts) >= 2 and parts[0] == "prod":
@@ -1838,12 +1875,16 @@ async def list_gallery_videos(session_job_id: Optional[str] = None):
                 if potential_audio.exists():
                     audio_url = f"/static_renders/{potential_audio.name}"
                     audio_filename = potential_audio.name
-                
+
                 potential_srt = OUTPUT_DIR / f"subtitles_{potential_job_id}.srt"
                 if potential_srt.exists():
                     srt_url = f"/static_renders/{potential_srt.name}"
                     srt_filename = potential_srt.name
-            
+
+            m_w = int((meta_obj or {}).get("width") or 1280)
+            m_h = int((meta_obj or {}).get("height") or 720)
+            aspect = "9:16" if m_h > m_w else ("1:1" if m_w == m_h else "16:9")
+
             videos.append({
                 "media_type": "video",
                 "filename": file.name,
@@ -1854,7 +1895,11 @@ async def list_gallery_videos(session_job_id: Optional[str] = None):
                 "srt_filename": srt_filename,
                 "size_mb": round(stat.st_size / (1024 ** 2), 2),
                 "created_at": stat.st_mtime,
-                "time_str": time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))
+                "time_str": time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime)),
+                "is_final": file.name.startswith("prod_"),
+                "favorited": file.name in favorites,
+                "aspect": aspect,
+                "metadata": meta_obj,
             })
 
         # 2. Rendered Instructional Slides
@@ -1898,7 +1943,11 @@ async def list_gallery_videos(session_job_id: Optional[str] = None):
                     "srt_filename": srt_filename,
                     "size_mb": round(stat.st_size / (1024 ** 2), 2),
                     "created_at": stat.st_mtime,
-                    "time_str": time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))
+                    "time_str": time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime)),
+                    "is_final": True,
+                    "favorited": file.name in favorites,
+                    "aspect": "16:9",
+                    "metadata": None,
                 })
 
         # Sort all production media by mtime descending
@@ -1906,11 +1955,33 @@ async def list_gallery_videos(session_job_id: Optional[str] = None):
 
     return {"videos": videos}
 
+
+@app.post("/api/v1/gallery/favorite")
+async def toggle_gallery_favorite_api(req: FavoriteToggleRequest):
+    target = resolve_within(OUTPUT_DIR, req.filename)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    favs = _load_gallery_favorites()
+    if req.favorited:
+        favs.add(req.filename)
+    else:
+        favs.discard(req.filename)
+    _save_gallery_favorites(favs)
+    return {"status": "ok", "filename": req.filename, "favorited": req.favorited}
+
+
 @app.post("/api/v1/gallery/clear")
 async def clear_gallery_api():
     deleted_count = 0
     if OUTPUT_DIR.exists():
-        for f in list(OUTPUT_DIR.glob("*.mp4")) + list(OUTPUT_DIR.glob("*.png")) + list(OUTPUT_DIR.glob("*.mp3")) + list(OUTPUT_DIR.glob("*.srt")) + list(OUTPUT_DIR.glob("*.txt")):
+        for f in (
+            list(OUTPUT_DIR.glob("*.mp4"))
+            + list(OUTPUT_DIR.glob("*.png"))
+            + list(OUTPUT_DIR.glob("*.mp3"))
+            + list(OUTPUT_DIR.glob("*.srt"))
+            + list(OUTPUT_DIR.glob("*.txt"))
+            + list(OUTPUT_DIR.glob("*.meta.json"))
+        ):
             try:
                 f.unlink(missing_ok=True)
                 deleted_count += 1
@@ -1918,29 +1989,71 @@ async def clear_gallery_api():
                 pass
     return {"status": "ok", "deleted_count": deleted_count, "message": f"Successfully cleared {deleted_count} files from gallery."}
 
+
 @app.delete("/api/v1/gallery/{filename}")
 async def delete_gallery_item_api(filename: str):
     target = resolve_within(OUTPUT_DIR, filename)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="File not found")
-        
+
+    trash_dir = OUTPUT_DIR / ".trash"
+    trash_dir.mkdir(parents=True, exist_ok=True)
     try:
-        target.unlink(missing_ok=True)
-        parts = target.stem.split("_")
-        if len(parts) >= 2 and parts[0] == "prod":
-            matching_audio = OUTPUT_DIR / f"audio_{parts[1]}.mp3"
-            matching_audio.unlink(missing_ok=True)
-            matching_srt = OUTPUT_DIR / f"subtitles_{parts[1]}.srt"
-            matching_srt.unlink(missing_ok=True)
-            
-        return {"status": "ok", "message": f"Deleted {filename}"}
+        shutil.move(str(target), str(trash_dir / target.name))
+        sidecar = Path(f"{target}.meta.json")
+        if sidecar.is_file():
+            shutil.move(str(sidecar), str(trash_dir / sidecar.name))
+        return {"status": "ok", "recoverable": True, "filename": filename, "message": f"Moved {filename} to trash"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/gallery/restore/{filename}")
+async def restore_gallery_item_api(filename: str):
+    trash_dir = OUTPUT_DIR / ".trash"
+    trashed = resolve_within(trash_dir, filename)
+    if not trashed.is_file():
+        raise HTTPException(status_code=404, detail="Deleted file no longer available for undo")
+    restored = resolve_within(OUTPUT_DIR, filename)
+    shutil.move(str(trashed), str(restored))
+    sidecar = Path(f"{trashed}.meta.json")
+    if sidecar.is_file():
+        shutil.move(str(sidecar), f"{restored}.meta.json")
+    return {"status": "ok", "filename": filename, "message": f"Restored {filename}"}
+
+
+@app.get("/api/v1/assets/picker")
+async def list_picker_assets():
+    """Unified media picker returning uploaded clips/images plus cached stock/generated frames."""
+    items = []
+    if ASSETS_DIR.exists():
+        for f in sorted(ASSETS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if f.is_file() and f.suffix.lower() in (".mp4", ".mov", ".webm", ".png", ".jpg", ".jpeg"):
+                kind = "video" if f.suffix.lower() in (".mp4", ".mov", ".webm") else "image"
+                items.append({
+                    "source": "upload",
+                    "kind": kind,
+                    "filename": f.name,
+                    "url": f"/static_assets/{f.name}",
+                    "size_mb": round(f.stat().st_size / (1024 ** 2), 2),
+                })
+    if OUTPUT_DIR.exists():
+        for f in sorted(OUTPUT_DIR.glob("*_keyframe.png"), key=lambda p: p.stat().st_mtime, reverse=True)[:12]:
+            items.append({
+                "source": "render",
+                "kind": "image",
+                "filename": f.name,
+                "url": f"/static_renders/{f.name}",
+                "size_mb": round(f.stat().st_size / (1024 ** 2), 2),
+            })
+    return {"assets": items}
+
 
 @app.get("/api/v1/config/presets")
 async def get_presets():
     return {
         "art_styles": ART_STYLE_PRESETS,
+        "design_themes": DESIGN_THEMES,
         "resolutions": RESOLUTION_PROFILES,
         "languages": LANGUAGE_PROFILES,
         "voices": VOICE_PROFILES,

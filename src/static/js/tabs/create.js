@@ -23,6 +23,66 @@ let selectedGesture = 'subtle';
 let uploadedAvatarUrl = null;
 let lastDocSpeechFile = null;
 
+const STARTER_TEMPLATES = {
+    hackathon: {
+        prompt: 'MIND SPRINT 2K26 — 36-Hour National Hackathon at Vijayawada (Dec 11–12). ₹4L+ cash prize pool, 150+ virtual internships, tracks in AI & Automation, IoT & Robotics, and Open Domain. Early bird ₹1,200 for teams of 3.',
+        aspect: '9:16_vertical',
+        persona: 'anime_spark',
+        artStyle: 'Deconstructed (Brody • High Energy Tech)',
+        scenes: 4,
+    },
+    sap: {
+        prompt: 'Welcome to Learn AI in SAP. Discover how SAP Business AI, Joule copilot, SAP BTP, and SAP AI Core ground large language models securely in enterprise business data.',
+        aspect: '16:9_hd',
+        persona: 'anime_sensei',
+        artStyle: 'Digital Grid (Crouwel • Engineering & AI)',
+        scenes: 4,
+    },
+    launch: {
+        prompt: 'Introducing Neural Studio 3.0 — write once, render 9:16 reels and 16:9 explainers with synchronized captions, animated stat cards, and zero cloud lock-in.',
+        aspect: '9:16_vertical',
+        persona: 'anime_spark',
+        artStyle: 'Maximalist Type (Scher • Launches & Social)',
+        scenes: 3,
+    },
+};
+
+function selectAspectProfile(resKey) {
+    if (!resKey) return;
+    selectedAspect = resKey;
+    document.querySelectorAll('[data-aspect]').forEach((b) => {
+        b.classList.toggle('seg-btn-active', b.dataset.aspect === resKey);
+    });
+    if ($('resolution-select')) $('resolution-select').value = resKey;
+}
+
+export function restoreCreateFromMetadata(meta) {
+    if (!meta) return;
+    setOutputType(meta.output_type || 'video');
+    if ($('prompt-input')) $('prompt-input').value = meta.topic || meta.title || '';
+    if (meta.resolution) selectAspectProfile(meta.resolution);
+    if (meta.language && $('create-language-select')) $('create-language-select').value = meta.language;
+    if (meta.voice && $('voice-select')) $('voice-select').value = meta.voice;
+    if (meta.avatar_persona && $('avatar-persona-select')) $('avatar-persona-select').value = meta.avatar_persona;
+    if (meta.art_style && $('art-style-select')) $('art-style-select').value = meta.art_style;
+    if (meta.speech_rate && $('speed-slider')) {
+        $('speed-slider').value = String(meta.speech_rate);
+        if ($('speed-slider-val')) $('speed-slider-val').innerText = `${meta.speech_rate}x`;
+    }
+    if (Array.isArray(meta.scenes) && meta.scenes.length && $('scene-slider')) {
+        $('scene-slider').value = String(meta.scenes.length);
+        if ($('scene-slider-val')) $('scene-slider-val').innerText = String(meta.scenes.length);
+    }
+    if ($('burn-subtitles-chk') && typeof meta.burn_subtitles === 'boolean') {
+        $('burn-subtitles-chk').checked = meta.burn_subtitles;
+    }
+    if ($('bgm-chk') && typeof meta.background_music === 'boolean') {
+        $('bgm-chk').checked = meta.background_music;
+    }
+    updateScriptMetrics();
+    showToast(`Loaded "${meta.title || 'run'}" settings — ready to tweak or render!`, 'success');
+}
+
 function updateScriptMetrics() {
     const txt = ($('script-input')?.value.trim() || $('prompt-input')?.value.trim() || '');
     const words = txt ? txt.split(/\s+/).length : 0;
@@ -356,12 +416,73 @@ export function initCreateTab({ onSendToScorm }) {
 
     // Aspect ratio pills sync to resolution select
     document.querySelectorAll('[data-aspect]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            selectedAspect = btn.dataset.aspect;
-            document.querySelectorAll('[data-aspect]').forEach((b) => b.classList.remove('seg-btn-active'));
-            btn.classList.add('seg-btn-active');
-            if ($('resolution-select')) $('resolution-select').value = selectedAspect;
+        btn.addEventListener('click', () => selectAspectProfile(btn.dataset.aspect));
+    });
+
+    // 1-Click Starter Prompts
+    document.querySelectorAll('.starter-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            const tpl = STARTER_TEMPLATES[chip.dataset.starter];
+            if (!tpl) return;
+            if ($('prompt-input')) $('prompt-input').value = tpl.prompt;
+            if (tpl.aspect) selectAspectProfile(tpl.aspect);
+            if (tpl.persona && $('avatar-persona-select')) $('avatar-persona-select').value = tpl.persona;
+            if (tpl.artStyle && $('art-style-select')) $('art-style-select').value = tpl.artStyle;
+            if (tpl.scenes && $('scene-slider')) {
+                $('scene-slider').value = String(tpl.scenes);
+                if ($('scene-slider-val')) $('scene-slider-val').innerText = String(tpl.scenes);
+            }
+            updateScriptMetrics();
+            $('prompt-input')?.focus();
         });
+    });
+
+    // Cmd/Ctrl + Enter quick submit from script box
+    ['prompt-input', 'script-input'].forEach((id) => {
+        $(id)?.addEventListener('keydown', (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                handleGenerateClick();
+            }
+        });
+    });
+
+    // Pick existing uploaded/cached asset as Reference
+    $('btn-pick-existing-ref')?.addEventListener('click', async () => {
+        const tray = $('ref-picker-tray');
+        if (!tray) return;
+        const willOpen = tray.classList.contains('hidden');
+        tray.classList.toggle('hidden');
+        if (!willOpen) return;
+        try {
+            const data = await apiFetch('/api/v1/assets/picker');
+            const items = Array.isArray(data.assets) ? data.assets.slice(0, 12) : [];
+            if (!items.length) {
+                tray.innerHTML = '<div class="col-span-full text-[11px] text-slate-500 py-2">No uploads or keyframes yet.</div>';
+                return;
+            }
+            tray.innerHTML = items.map((a) => `
+                <button type="button" data-pick-url="${a.url}" data-pick-name="${a.filename}" class="group rounded-lg overflow-hidden border border-slate-700 hover:border-sky-400 bg-slate-900 text-left">
+                    ${a.kind === 'image'
+                        ? `<img src="${a.url}" alt="${a.filename}" class="w-full h-12 object-cover">`
+                        : `<div class="w-full h-12 flex items-center justify-center bg-slate-950 text-[10px] text-sky-300 font-mono">MP4</div>`}
+                    <div class="px-1.5 py-0.5 text-[10px] text-slate-300 truncate">${a.filename}</div>
+                </button>
+            `).join('');
+            tray.querySelectorAll('[data-pick-url]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    if ($('director-ref-url')) $('director-ref-url').value = btn.dataset.pickUrl;
+                    if ($('director-ref-status')) {
+                        $('director-ref-status').innerText = `Picked: ${btn.dataset.pickName}`;
+                        $('director-ref-status').classList.remove('hidden');
+                    }
+                    tray.classList.add('hidden');
+                    showToast(`Attached ${btn.dataset.pickName}`, 'info');
+                });
+            });
+        } catch (err) {
+            showToast(`Asset picker failed: ${err.message}`, 'error');
+        }
     });
 
     // Speech cues toggle & insertion

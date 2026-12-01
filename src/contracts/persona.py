@@ -132,7 +132,35 @@ PERSONA_CATALOG: Dict[str, PersonaIdentityContract] = {
         default_pitch="-1Hz",
         default_speed=1.0,
         recommended_art_style="Isometric 3D Tech (Cyberpunk / Studio)"
-    )
+    ),
+    "anime_spark": PersonaIdentityContract(
+        persona_id="anime_spark",
+        display_name="Spark (Anime AI Host)",
+        gender=GenderEnum.FEMALE,
+        target_locale=RegionLocaleEnum.EN_IN,
+        demographic_ethnicity="Stylized Anime / Mascot",
+        industry_domain="AI, Hackathons & Tech Storytelling",
+        visual_continuity_anchor="vibrant anime tech presenter girl with cyan hair highlights, dark techwear hoodie, futuristic headset, expressive cel-shaded lighting, clean silhouette",
+        canonical_voice="en-IN-NeerjaNeural",
+        elevenlabs_voice_id="21m00Tcm4TlvDq8ikWAM",
+        default_pitch="+2Hz",
+        default_speed=1.08,
+        recommended_art_style="Neon Tech Pulse"
+    ),
+    "anime_sensei": PersonaIdentityContract(
+        persona_id="anime_sensei",
+        display_name="Kenji (Anime Tech Sensei)",
+        gender=GenderEnum.MALE,
+        target_locale=RegionLocaleEnum.EN_US,
+        demographic_ethnicity="Stylized Anime / Mascot",
+        industry_domain="Engineering, SAP & Cloud Architecture",
+        visual_continuity_anchor="sharp anime software architect wearing sleek frameless glasses and dark indigo jacket, holographic coding glow, clean anime cel shading",
+        canonical_voice="en-US-GuyNeural",
+        elevenlabs_voice_id="pNInz6obpgDQGcFmaJgB",
+        default_pitch="+0Hz",
+        default_speed=1.05,
+        recommended_art_style="Corporate Blueprint (Minimalist Dark)"
+    ),
 }
 
 # -------------------------------------------------------------------------

@@ -19,9 +19,12 @@ export const VIDEO_STATES = {
 let LAST_FETCHED_COMPLETED_JOB_ID = null;
 let CACHED_GALLERY_FINGERPRINT = '';
 let switchWorkspaceFn = null;
+let onRecreateFn = null;
+let currentLibScope = 'finals';
 
-export function registerLibraryHooks({ switchWorkspace }) {
+export function registerLibraryHooks({ switchWorkspace, onRecreate = null }) {
     switchWorkspaceFn = switchWorkspace;
+    onRecreateFn = onRecreate;
 }
 
 export function setVideoCardState(cardId, nextState, detail = '') {
@@ -140,54 +143,77 @@ function bindVideoCardLifecycle(grid) {
     });
 }
 
+function renderGalleryCards(videos) {
+    const grid = $('gallery-grid');
+    if (!grid) return;
+
+    const filtered = (videos || []).filter((v) => {
+        if (currentLibScope === 'finals') return v.is_final !== false;
+        if (currentLibScope === 'favorites') return Boolean(v.favorited);
+        return true;
+    });
+
+    if (!filtered.length) {
+        const emptyMsg = currentLibScope === 'favorites'
+            ? 'No favorited renders yet. Click the ★ button on any production to keep it here.'
+            : 'No rendered outputs yet. Generate a video or slide in Create!';
+        grid.innerHTML = `<div class="text-xs text-slate-500 col-span-full text-center py-8">${emptyMsg}</div>`;
+        return;
+    }
+
+    grid.innerHTML = filtered.map((v, idx) => {
+        const safeId = `gal_${idx}`;
+        const isImg = v.filename.toLowerCase().endsWith('.png') || v.filename.toLowerCase().endsWith('.jpg');
+        const isPortrait = v.aspect === '9:16';
+        const frameClass = isPortrait ? 'aspect-[9/16] max-h-72 mx-auto' : 'aspect-video w-full';
+        const titleLabel = v.metadata?.title || v.filename;
+        const favCls = v.favorited
+            ? 'text-amber-300 bg-amber-500/20 border-amber-400/40'
+            : 'text-slate-400 bg-slate-800/80 border-slate-700 hover:text-amber-200';
+        return `
+            <div class="surface-inset p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between" id="card-${safeId}">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-semibold text-slate-200 truncate" title="${escapeHtml(titleLabel)}">${escapeHtml(titleLabel)}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-action="toggle-favorite" data-file="${escapeHtml(v.filename)}" data-fav="${v.favorited ? '1' : '0'}" title="Toggle Favorite" class="px-1.5 py-0.5 rounded border text-[11px] leading-none ${favCls}">&#9733;</button>
+                        <span id="state-badge-${safeId}" class="text-[10px] px-2 py-0.5 rounded-full border font-mono bg-emerald-500/20 text-emerald-300 border-emerald-500/30">Ready</span>
+                    </div>
+                </div>
+                <div class="rounded-lg bg-black overflow-hidden flex items-center justify-center ${frameClass}">
+                    ${isImg
+                        ? `<img src="${escapeHtml(v.url)}" alt="${escapeHtml(v.filename)}" class="w-full h-full object-contain">`
+                        : `<video data-card-id="${safeId}" src="${escapeHtml(v.url)}" controls preload="metadata" class="w-full h-full object-contain"></video>`}
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                    <span class="font-mono text-slate-500">${escapeHtml(v.size_mb)} MB${v.aspect ? ` · ${escapeHtml(v.aspect)}` : ''}</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        ${v.metadata ? `<button type="button" data-action="recreate-gallery" data-file="${escapeHtml(v.filename)}" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 font-semibold">Recreate</button>` : ''}
+                        <a href="${escapeHtml(v.url)}" download class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Save</a>
+                        ${v.srt_url ? `<a href="${escapeHtml(v.srt_url)}" download class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">SRT</a>` : ''}
+                        ${!isImg ? `<button type="button" data-action="export-scorm" data-file="${escapeHtml(v.filename)}" class="px-2 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 font-semibold">SCORM</button>` : ''}
+                        <button type="button" data-action="delete-gallery" data-file="${escapeHtml(v.filename)}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    bindVideoCardLifecycle(grid);
+    refreshIcons(grid);
+}
+
 export async function refreshGallery(force = false) {
     try {
         const data = await apiFetch('/api/v1/gallery');
         const videos = Array.isArray(data.videos) ? data.videos : [];
-        const fingerprint = videos.map((v) => `${v.filename}:${v.size_mb}:${v.created_at}`).join('|');
+        const fingerprint = videos.map((v) => `${v.filename}:${v.size_mb}:${v.created_at}:${v.favorited ? 1 : 0}`).join('|');
         if (!force && fingerprint === CACHED_GALLERY_FINGERPRINT) return;
         CACHED_GALLERY_FINGERPRINT = fingerprint;
 
         setState({ gallery: videos });
-        renderRecentOutputsStrip(videos);
+        renderRecentOutputsStrip(videos.filter((v) => v.is_final !== false));
         syncVideoDropdowns(videos, getState().videoAssets);
-
-        const grid = $('gallery-grid');
-        if (!grid) return;
-        if (!videos.length) {
-            grid.innerHTML = '<div class="text-xs text-slate-500 col-span-full text-center py-8">No rendered outputs yet. Generate a video or slide in Create!</div>';
-            return;
-        }
-
-        grid.innerHTML = videos.map((v, idx) => {
-            const safeId = `gal_${idx}`;
-            const isImg = v.filename.toLowerCase().endsWith('.png') || v.filename.toLowerCase().endsWith('.jpg');
-            return `
-                <div class="surface-inset p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between" id="card-${safeId}">
-                    <div class="flex items-center justify-between gap-2 text-xs">
-                        <span class="font-semibold text-slate-200 truncate" title="${escapeHtml(v.filename)}">${escapeHtml(v.filename)}</span>
-                        <span id="state-badge-${safeId}" class="text-[10px] px-2 py-0.5 rounded-full border font-mono bg-emerald-500/20 text-emerald-300 border-emerald-500/30">Ready</span>
-                    </div>
-                    <div class="rounded-lg bg-black aspect-video overflow-hidden flex items-center justify-center">
-                        ${isImg
-                            ? `<img src="${escapeHtml(v.url)}" alt="${escapeHtml(v.filename)}" class="w-full h-full object-contain">`
-                            : `<video data-card-id="${safeId}" src="${escapeHtml(v.url)}" controls preload="metadata" class="w-full h-full object-contain"></video>`}
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                        <span class="font-mono text-slate-500">${escapeHtml(v.size_mb)} MB</span>
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <a href="${escapeHtml(v.url)}" download class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Save</a>
-                            ${v.srt_url ? `<a href="${escapeHtml(v.srt_url)}" download class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">SRT</a>` : ''}
-                            ${!isImg ? `<button type="button" data-action="export-scorm" data-file="${escapeHtml(v.filename)}" class="px-2 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 font-semibold">SCORM</button>` : ''}
-                            <button type="button" data-action="delete-gallery" data-file="${escapeHtml(v.filename)}" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300">Delete</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        bindVideoCardLifecycle(grid);
-        refreshIcons(grid);
+        renderGalleryCards(videos);
     } catch (_) {}
 }
 
@@ -247,8 +273,13 @@ export function initLibraryTab() {
             const target = btn.dataset.libFilter;
             document.querySelectorAll('.lib-filter-btn').forEach((b) => b.classList.remove('seg-btn-active'));
             btn.classList.add('seg-btn-active');
-            $('gallery-grid')?.classList.toggle('hidden', target !== 'renders');
-            $('library-uploads-grid')?.classList.toggle('hidden', target !== 'uploads');
+            const isUploads = target === 'uploads';
+            $('gallery-grid')?.classList.toggle('hidden', isUploads);
+            $('library-uploads-grid')?.classList.toggle('hidden', !isUploads);
+            if (!isUploads) {
+                currentLibScope = target;
+                renderGalleryCards(getState().gallery);
+            }
         });
     });
 
@@ -288,20 +319,48 @@ export function initLibraryTab() {
     });
 
     $('gallery-grid')?.addEventListener('click', async (e) => {
+        const favBtn = e.target.closest('[data-action="toggle-favorite"]');
+        if (favBtn) {
+            const filename = favBtn.dataset.file;
+            const nextFav = favBtn.dataset.fav !== '1';
+            try {
+                await apiFetch('/api/v1/gallery/favorite', {
+                    method: 'POST',
+                    body: { filename, favorited: nextFav },
+                });
+                await refreshGallery(true);
+            } catch (err) {
+                showToast(`Favorite failed: ${err.message}`, 'error');
+            }
+            return;
+        }
+        const recBtn = e.target.closest('[data-action="recreate-gallery"]');
+        if (recBtn) {
+            const item = (getState().gallery || []).find((v) => v.filename === recBtn.dataset.file);
+            if (item?.metadata && onRecreateFn) {
+                onRecreateFn(item.metadata);
+            }
+            return;
+        }
         const delBtn = e.target.closest('[data-action="delete-gallery"]');
         if (delBtn) {
             const filename = delBtn.dataset.file;
-            const ok = await confirmDialog({
-                title: 'Delete Render',
-                message: `Delete ${filename}?`,
-                confirmLabel: 'Delete',
-                danger: true,
-            });
-            if (!ok) return;
             try {
                 await apiFetch(`/api/v1/gallery/${encodeURIComponent(filename)}`, { method: 'DELETE' });
-                showToast(`Deleted ${filename}`, 'info');
                 await refreshGallery(true);
+                showToast(`Deleted ${filename}.`, 'info', {
+                    durationMs: 6000,
+                    actionLabel: 'Undo',
+                    onAction: async () => {
+                        try {
+                            await apiFetch(`/api/v1/gallery/restore/${encodeURIComponent(filename)}`, { method: 'POST' });
+                            await refreshGallery(true);
+                            showToast(`Restored ${filename}.`, 'success');
+                        } catch (reErr) {
+                            showToast(`Restore failed: ${reErr.message}`, 'error');
+                        }
+                    },
+                });
             } catch (err) {
                 showToast(`Delete failed: ${err.message}`, 'error');
             }

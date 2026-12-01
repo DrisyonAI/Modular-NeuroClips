@@ -3,7 +3,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Optional
-from src.config import OUTPUT_DIR, RENDER_WIDTH, RENDER_HEIGHT
+from src.config import OUTPUT_DIR, ASSETS_DIR, RENDER_WIDTH, RENDER_HEIGHT
 
 REMOTION_DIR = Path(__file__).resolve().parent.parent / "remotion"
 
@@ -26,6 +26,8 @@ def render_with_remotion(
     burn_subtitles: bool = True,
     avatar_image_path: Optional[str] = None,
     avatar_layout: str = "pip_bottom_right",
+    avatar_persona: str = "maya_fintech",
+    theme_preset: str = "digital_grid",
     bgm_path: Optional[str] = None,
     sfx_path: Optional[str] = None,
     clip_paths: Optional[List[str]] = None,
@@ -49,6 +51,12 @@ def render_with_remotion(
             dest_name = f"kf_{idx}_{kf_p.name}"
             shutil.copy2(kf_p, stage_dir / dest_name)
             sc_copy["keyframe_path"] = f"renders/{job_slug}/{dest_name}"
+        ef = sc_copy.get("end_frame_path")
+        if ef and Path(ef).is_file():
+            ef_p = Path(ef)
+            edest = f"ef_{idx}_{ef_p.name}"
+            shutil.copy2(ef_p, stage_dir / edest)
+            sc_copy["end_frame_path"] = f"renders/{job_slug}/{edest}"
         clip_src = sc_copy.get("clip_path") or (clip_paths[idx] if clip_paths and idx < len(clip_paths) else None)
         if clip_src and Path(clip_src).is_file() and Path(clip_src).stat().st_size > 1024:
             cp = Path(clip_src)
@@ -70,6 +78,20 @@ def render_with_remotion(
     staged_bgm = _stage_file(bgm_path, "bgm")
     staged_sfx = _stage_file(sfx_path, "sfx")
 
+    # Optional custom sprite pack (assets_library/avatars/<persona>/{idle,talking,excited,pointing,thinking}.png)
+    mascot_sprites: Dict[str, str] = {}
+    if avatar_persona and avatar_layout != "none":
+        sprite_dir = ASSETS_DIR / "avatars" / avatar_persona
+        if sprite_dir.is_dir():
+            for pose in ("idle", "talking", "excited", "pointing", "thinking"):
+                for ext in (".png", ".webp"):
+                    cand = sprite_dir / f"{pose}{ext}"
+                    if cand.is_file():
+                        staged_pose = _stage_file(str(cand), f"pose_{pose}")
+                        if staged_pose:
+                            mascot_sprites[pose] = staged_pose
+                        break
+
     total_duration_sec = sum(float(sc.get("duration_seconds", 4.0) or 4.0) for sc in staged_scenes) + 2.0
     render_timeout = max(180, int(total_duration_sec * 8) + 60)
 
@@ -80,6 +102,9 @@ def render_with_remotion(
         "audioPath": staged_audio,
         "avatarPath": staged_avatar,
         "avatarLayout": avatar_layout,
+        "avatarPersona": avatar_persona,
+        "themePreset": theme_preset,
+        "mascotSprites": mascot_sprites,
         "burnSubtitles": bool(burn_subtitles),
         "bgmPath": staged_bgm,
         "sfxPath": staged_sfx,

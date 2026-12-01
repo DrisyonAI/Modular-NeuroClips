@@ -218,3 +218,36 @@ def test_slide_mode_skips_video_rendering(tmp_path, monkeypatch):
     assert Path(job["output_path"]).exists()
     assert len(job["keyframe_paths"]) == 2
 
+
+def test_director_scene_decisions_and_anime_personas():
+    """Verify autonomous Director scene classification and anime persona catalog registration."""
+    from src.contracts.persona import PERSONA_CATALOG, get_persona_contract
+    from src.services.director_decisions import decide_scene_direction
+
+    assert "anime_spark" in PERSONA_CATALOG
+    assert "anime_sensei" in PERSONA_CATALOG
+    assert get_persona_contract("anime_spark").canonical_voice == "en-IN-NeerjaNeural"
+
+    scenes = [
+        {"scene_id": 1, "title": "MIND SPRINT 2K26", "narration": "Ready for 36 hours of coding!"},
+        {"scene_id": 2, "title": "₹4L+ Prizes & 150+ Internships", "narration": "Huge rewards await!"},
+        {"scene_id": 3, "title": "AI • IoT • Open Domain", "narration": "Pick your track."},
+        {"scene_id": 4, "title": "Register Today", "narration": "Grab your team pass!"},
+    ]
+    out = decide_scene_direction(
+        scenes,
+        width=720,
+        height=1280,
+        avatar_persona="anime_spark",
+        avatar_layout="pip_bottom_right",
+        art_style="Deconstructed (Brody • High Energy Tech)",
+    )
+    assert [s["archetype"] for s in out] == ["hook", "stat", "pills", "cta"]
+    assert out[0]["mascot_layout"] == "hero_spotlight"
+    assert out[1]["mascot_layout"] == "hidden"  # Mandatory [NO AVATAR] scene rotation on data beats
+    assert out[1]["critical_text"] == ["₹4L+", "150+"]
+    assert out[1]["theme_preset"] == "deconstructed"
+    assert out[1]["camera_fx"] == "speed_lines"
+    assert out[2]["mascot_layout"] == "pip_corner"
+    assert out[3]["mascot_emotion"] == "pointing"
+

@@ -11,15 +11,22 @@ import {
 } from "remotion";
 import { SceneData } from "./MainVideo";
 import { Subtitles } from "./Subtitles";
+import { SpeedLines } from "./SpeedLines";
+import { AnimeMascot } from "./AnimeMascot";
+import { resolveTheme } from "./themes";
 
 const resolveSrc = (raw?: string): string => {
   if (!raw) return "";
   return /^(https?:|data:|file:)/i.test(raw) ? raw : staticFile(raw);
 };
 
-function extractStatBadges(title: string, narration: string): string[] {
-  const combined = `${title} ${narration}`;
-  const matches = combined.match(/(?:₹|[$€])\s?\d[\d,.]*\s?(?:L\+|K\+|M\+|Cr\+)?|\b\d{2,4}\+/gi) || [];
+function extractStatBadges(scene: SceneData): string[] {
+  if (scene.critical_text && scene.critical_text.length > 0) {
+    return scene.critical_text.slice(0, 2);
+  }
+  const combined = `${scene.title || ""} ${scene.narration || ""}`;
+  const matches =
+    combined.match(/(?:₹|[$€])\s?\d[\d,.]*\s?(?:L\+|K\+|M\+|Cr\+)?|\b\d{2,4}\+|%/gi) || [];
   return Array.from(new Set(matches.map((m) => m.replace(/\s+/g, "")))).slice(0, 2);
 }
 
@@ -31,31 +38,72 @@ function extractFeaturePills(title: string): string[] {
   return parts.length >= 2 ? parts.slice(0, 3) : [];
 }
 
+/** Smoothly counts up numeric tokens (e.g. ₹4L+ -> ₹0L+..₹4L+, 150+ -> 0..150+) without overshoot. */
+const AnimatedStatValue: React.FC<{ token: string; progress: number }> = ({ token, progress }) => {
+  const m = token.match(/^([^\d]*)(\d+(?:\.\d+)?)(.*)$/);
+  if (!m) return <>{token}</>;
+  const [, prefix, numStr, suffix] = m;
+  const target = parseFloat(numStr);
+  if (!Number.isFinite(target) || progress >= 0.99) return <>{token}</>;
+  const val = numStr.includes(".")
+    ? (target * progress).toFixed(1)
+    : String(Math.max(1, Math.round(target * progress)));
+  return <>{`${prefix}${val}${suffix}`}</>;
+};
+
 export const Scene: React.FC<{
   scene: SceneData;
   sceneIndex: number;
   totalScenes?: number;
   burnSubtitles?: boolean;
   hasAvatarOverlay?: boolean;
-}> = ({ scene, sceneIndex, totalScenes = 4, burnSubtitles = true, hasAvatarOverlay = false }) => {
+  avatarPersona?: string;
+  mascotSprites?: Record<string, string>;
+  themePreset?: string;
+}> = ({
+  scene,
+  sceneIndex,
+  totalScenes = 4,
+  burnSubtitles = true,
+  hasAvatarOverlay = false,
+  avatarPersona = "maya_fintech",
+  mascotSprites = {},
+  themePreset = "digital_grid",
+}) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames, width, height } = useVideoConfig();
   const isPortrait = height > width;
+  const currentSec = frame / Math.max(1, fps);
+  const theme = resolveTheme(scene.theme_preset || themePreset);
+
+  const words = scene.word_timings || [];
+  const isSpeaking =
+    words.length > 0
+      ? words.some((w) => currentSec >= w.start_sec - 0.06 && currentSec <= w.end_sec + 0.08)
+      : Boolean((scene.narration || "").trim());
 
   const clipSrc = resolveSrc(scene.clip_path);
   const keyframeSrc = resolveSrc(scene.keyframe_path);
+  const endFrameSrc = resolveSrc(scene.end_frame_path);
 
-  // Smooth spring entrance + sub-pixel continuous motion across entire scene
   const enterSpring = spring({
     frame,
     fps,
-    config: { damping: 16, stiffness: 120 },
+    config: { damping: 20, stiffness: 150, overshootClamping: true },
   });
-  const fadeIn = interpolate(frame, [0, 8], [0.25, 1], { extrapolateRight: "clamp" });
+  const countProgress = interpolate(frame, [2, 22], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  const fadeIn =
+    theme.transition === "dissolve"
+      ? interpolate(frame, [0, 12], [0.1, 1], { extrapolateRight: "clamp" })
+      : interpolate(frame, [0, 5], [0.55, 1], { extrapolateRight: "clamp" });
   const fadeOut = interpolate(
     frame,
     [Math.max(1, durationInFrames - 6), durationInFrames],
-    [1, 0.72],
+    [1, 0.78],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
@@ -64,18 +112,28 @@ export const Scene: React.FC<{
     mode === 1
       ? interpolate(frame, [0, durationInFrames], [1.1, 1.01], { extrapolateRight: "clamp" })
       : interpolate(frame, [0, durationInFrames], [1.01, 1.1], { extrapolateRight: "clamp" });
-  const punchScale = interpolate(enterSpring, [0, 1], [1.05, 1.0]);
+  const whipBonus = scene.camera_fx === "whip_zoom" ? 1.09 : 1.04;
+  const punchScale = interpolate(enterSpring, [0, 1], [whipBonus, 1.0]);
   const translateX =
     mode === 2 ? interpolate(frame, [0, durationInFrames], [-14, 14], { extrapolateRight: "clamp" }) : 0;
 
-  const isSlide = scene.output_type === "slide";
+  // Optional Start -> End frame morph transition when end_frame_path is provided
+  const endFrameOpacity = endFrameSrc
+    ? interpolate(frame, [Math.round(durationInFrames * 0.4), Math.round(durationInFrames * 0.85)], [0, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0;
+
+  const isSlide = scene.output_type === "slide" || scene.visual_mode === "slide_diagram";
   const isLast = sceneIndex === totalScenes - 1;
   const rawTitle = (scene.title || `Scene ${sceneIndex + 1}`).trim();
-  const statBadges = extractStatBadges(rawTitle, scene.narration || "");
+  const statBadges = extractStatBadges(scene);
   const featurePills = extractFeaturePills(rawTitle);
 
-  const archetype: "hook" | "stat" | "pills" | "cta" =
-    sceneIndex === 0
+  const archetype: "hook" | "stat" | "pills" | "cta" | "workflow" =
+    scene.archetype ||
+    (sceneIndex === 0
       ? "hook"
       : statBadges.length > 0 && sceneIndex === 1
       ? "stat"
@@ -83,7 +141,26 @@ export const Scene: React.FC<{
       ? "cta"
       : featurePills.length >= 2
       ? "pills"
-      : "hook";
+      : "hook");
+
+  const showSpeedLines = scene.camera_fx === "speed_lines" && !isSlide;
+  const mascotLayout = scene.mascot_layout || "hidden";
+  const mascotEmotion = scene.mascot_emotion || "neutral";
+
+  // L3 progress bar fill (0 -> 100% across scene)
+  const progressPct = interpolate(frame, [0, Math.max(1, durationInFrames)], [4, 100], {
+    extrapolateRight: "clamp",
+  });
+
+  // L5 arrival effect (1-frame flash for high-energy cuts, sweep line for grid wipes)
+  const flashOpacity =
+    sceneIndex > 0 && (theme.transition === "white_flash" || theme.transition === "snap_cut") && frame < 3
+      ? interpolate(frame, [0, 2], [0.35, 0], { extrapolateRight: "clamp" })
+      : 0;
+  const wipeX =
+    sceneIndex > 0 && theme.transition === "grid_wipe" && frame < 10
+      ? interpolate(frame, [0, 9], [0, width * 1.15], { extrapolateRight: "clamp" })
+      : -1;
 
   const slideBullets = (scene.narration || scene.visual_prompt || "")
     .split(/[.!?]\s+/)
@@ -91,9 +168,14 @@ export const Scene: React.FC<{
     .filter(Boolean)
     .slice(0, 4);
 
+  const tickerText =
+    statBadges.length > 0
+      ? statBadges.join("  •  ")
+      : rawTitle.replace(/\s+/g, " ");
+
   return (
     <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#050814", opacity: fadeIn * fadeOut }}>
-      {/* Layer 1: High-res Keyframe fallback underneath video (prevents black gaps if clip ends early) */}
+      {/* L1: High-res Keyframe + Optional Start-to-End Frame Morph */}
       {keyframeSrc && (
         <Img
           src={keyframeSrc}
@@ -103,13 +185,28 @@ export const Scene: React.FC<{
             width: "100%",
             height: "100%",
             objectFit: "cover",
-            filter: "contrast(1.14) saturate(0.86) brightness(0.58)",
+            filter: "contrast(1.14) saturate(0.86) brightness(0.56)",
             transform: `scale(${driftScale * punchScale}) translateX(${translateX}px)`,
           }}
         />
       )}
+      {endFrameSrc && (
+        <Img
+          src={endFrameSrc}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            opacity: endFrameOpacity,
+            filter: "contrast(1.14) saturate(0.86) brightness(0.56)",
+            transform: `scale(${driftScale})`,
+          }}
+        />
+      )}
 
-      {/* Layer 2: Native Raw HD Stock B-Roll (when available) with Unified Look-Dev Grade */}
+      {/* L1B: Native HD Stock B-Roll */}
       {clipSrc && (
         <OffthreadVideo
           src={clipSrc}
@@ -120,43 +217,34 @@ export const Scene: React.FC<{
             width: "100%",
             height: "100%",
             objectFit: "cover",
-            filter: "contrast(1.14) saturate(0.84) brightness(0.58)",
+            filter: "contrast(1.14) saturate(0.84) brightness(0.56)",
             transform: `scale(${punchScale})`,
           }}
         />
       )}
 
-      {/* Fallback atmospheric gradient when neither clip nor keyframe exists */}
-      {!clipSrc && !keyframeSrc && (
-        <AbsoluteFill
-          style={{
-            background:
-              "radial-gradient(circle at 25% 20%, rgba(56,189,248,0.22) 0%, transparent 55%), radial-gradient(circle at 80% 80%, rgba(99,102,241,0.25) 0%, #050814 70%)",
-          }}
-        />
-      )}
-
-      {/* Layer 3: Unified Color Wash + Cinematic Dark Vignette + Subtle Studio Grid */}
+      {/* L1C: Theme Color Wash, Vignette & Architectural Grid */}
       <AbsoluteFill
         style={{
-          background:
-            "linear-gradient(180deg, rgba(5, 8, 20, 0.72) 0%, rgba(15, 23, 42, 0.28) 45%, rgba(5, 8, 20, 0.86) 100%), radial-gradient(circle at 50% 45%, transparent 35%, rgba(5, 8, 20, 0.72) 100%)",
+          background: `${theme.washGradient}, radial-gradient(circle at 50% 45%, transparent 32%, rgba(5, 8, 20, 0.76) 100%)`,
         }}
       />
       <AbsoluteFill
         style={{
-          backgroundImage:
-            "linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px)",
-          backgroundSize: "40px 40px",
+          backgroundImage: `linear-gradient(${theme.gridColor} 1px, transparent 1px), linear-gradient(90deg, ${theme.gridColor} 1px, transparent 1px)`,
+          backgroundSize: `${theme.gridSize}px ${theme.gridSize}px`,
           pointerEvents: "none",
         }}
       />
 
-      {/* Layer 4A: Clean Instructional Slide Layout (strictly for output_type === 'slide') */}
+      {/* L5A: Manga Speed-Lines Impulse on Hook / Stat Beats */}
+      {showSpeedLines && <SpeedLines accentColor={theme.accent} />}
+
+      {/* Instructional Slide Layout */}
       {isSlide && (
         <AbsoluteFill
           style={{
-            background: "rgba(5, 8, 20, 0.68)",
+            background: "rgba(5, 8, 20, 0.7)",
             padding: isPortrait ? "54px 28px" : "56px 72px",
             display: "flex",
             flexDirection: "column",
@@ -165,13 +253,13 @@ export const Scene: React.FC<{
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 6, height: 34, borderRadius: 4, backgroundColor: "#38bdf8" }} />
+            <div style={{ width: 6, height: 34, borderRadius: 4, backgroundColor: theme.accent }} />
             <div
               style={{
                 color: "#f8fafc",
                 fontSize: isPortrait ? 28 : 38,
                 fontWeight: 800,
-                fontFamily: "Inter, system-ui, sans-serif",
+                fontFamily: theme.fontFamily,
                 lineHeight: 1.2,
               }}
             >
@@ -191,14 +279,14 @@ export const Scene: React.FC<{
                     opacity,
                     color: "#e2e8f0",
                     fontSize: isPortrait ? 18 : 24,
-                    fontFamily: "Inter, system-ui, sans-serif",
+                    fontFamily: theme.fontFamily,
                     lineHeight: 1.4,
                     display: "flex",
                     alignItems: "flex-start",
                     gap: 10,
                   }}
                 >
-                  <span style={{ color: "#38bdf8", fontWeight: 700 }}>&bull;</span>
+                  <span style={{ color: theme.accent, fontWeight: 700 }}>&bull;</span>
                   <span>{line}</span>
                 </div>
               );
@@ -207,11 +295,11 @@ export const Scene: React.FC<{
         </AbsoluteFill>
       )}
 
-      {/* Layer 4B: Motion-Design Beat Overlays (Video / Reel Mode — Open Visual Breathing Room) */}
+      {/* L2 & L3: 5-Layer Motion-Design Overlays (Video / Reel Mode) */}
       {!isSlide && (
         <AbsoluteFill
           style={{
-            padding: isPortrait ? "64px 28px 180px" : "44px 56px 120px",
+            padding: isPortrait ? "58px 28px 180px" : "44px 56px 120px",
             display: "flex",
             flexDirection: "column",
             justifyContent: isPortrait ? "flex-start" : "space-between",
@@ -219,23 +307,22 @@ export const Scene: React.FC<{
             pointerEvents: "none",
           }}
         >
-          {/* Top Eyebrow Counter */}
+          {/* Top Eyebrow + Scene Progress Line (FILLS 0 -> 100%) */}
           <div
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 10,
+              gap: 12,
               opacity: enterSpring,
-              transform: `translateY(${interpolate(enterSpring, [0, 1], [-10, 0])}px)`,
             }}
           >
             <div
               style={{
                 padding: "5px 12px",
                 borderRadius: 999,
-                background: "rgba(56, 189, 248, 0.16)",
-                border: "1px solid rgba(56, 189, 248, 0.45)",
-                color: "#7dd3fc",
+                background: `${theme.accent}26`,
+                border: `1px solid ${theme.accent}70`,
+                color: "#e0f2fe",
                 fontSize: isPortrait ? 12 : 13,
                 fontWeight: 800,
                 letterSpacing: 1.8,
@@ -246,47 +333,57 @@ export const Scene: React.FC<{
             </div>
             <div
               style={{
-                height: 2,
-                width: interpolate(enterSpring, [0, 1], [12, 48]),
-                background: "linear-gradient(90deg, #38bdf8, transparent)",
+                flex: 1,
+                maxWidth: 160,
+                height: 3,
+                borderRadius: 3,
+                background: "rgba(148, 163, 184, 0.2)",
+                overflow: "hidden",
               }}
-            />
+            >
+              <div
+                style={{
+                  width: `${progressPct}%`,
+                  height: "100%",
+                  background: `linear-gradient(90deg, ${theme.accent}, ${theme.accent2})`,
+                }}
+              />
+            </div>
           </div>
 
-          {/* Archetype-Driven Kinetic Display Block */}
+          {/* L2 Hero Block */}
           <div
             style={{
               opacity: enterSpring,
-              transform: `translateY(${interpolate(enterSpring, [0, 1], [18, 0])}px)`,
-              maxWidth: isPortrait ? "100%" : "68%",
+              transform: `translateY(${Math.round(interpolate(enterSpring, [0, 1], [16, 0]))}px)`,
+              maxWidth: isPortrait ? "100%" : mascotLayout === "hidden" ? "86%" : "64%",
             }}
           >
             {archetype === "stat" && statBadges.length > 0 && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
                 {statBadges.map((stat, si) => {
-                  const statPop = spring({
-                    frame: Math.max(0, frame - si * 6),
+                  const statSpring = spring({
+                    frame: Math.max(0, frame - si * 5),
                     fps,
-                    config: { damping: 12, stiffness: 150 },
+                    config: { damping: 18, stiffness: 160, overshootClamping: true },
                   });
                   return (
                     <div
                       key={stat}
                       style={{
-                        transform: `scale(${interpolate(statPop, [0, 1], [0.82, 1])})`,
-                        padding: isPortrait ? "10px 18px" : "12px 22px",
+                        transform: `scale(${interpolate(statSpring, [0, 1], [0.88, 1])})`,
+                        padding: isPortrait ? "12px 20px" : "14px 24px",
                         borderRadius: 16,
-                        background: "linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(99, 102, 241, 0.28))",
-                        border: "1px solid rgba(125, 211, 252, 0.5)",
-                        backdropFilter: "blur(8px)",
+                        background: `linear-gradient(135deg, ${theme.accent}40, ${theme.accent2}38)`,
+                        border: `1.5px solid ${theme.accent}88`,
                         color: "#ffffff",
-                        fontSize: isPortrait ? 30 : 38,
+                        fontSize: isPortrait ? 34 : 44,
                         fontWeight: 900,
-                        fontFamily: "Inter, system-ui, sans-serif",
+                        fontFamily: theme.fontFamily,
                         boxShadow: "0 12px 28px rgba(0, 0, 0, 0.45)",
                       }}
                     >
-                      {stat}
+                      <AnimatedStatValue token={stat} progress={countProgress} />
                     </div>
                   );
                 })}
@@ -297,45 +394,46 @@ export const Scene: React.FC<{
               style={{
                 margin: 0,
                 color: "#f8fafc",
-                fontSize: isPortrait ? 32 : 42,
+                fontSize: isPortrait ? 33 : 44,
                 fontWeight: 900,
                 letterSpacing: "-0.02em",
-                lineHeight: 1.16,
-                fontFamily: "Inter, system-ui, sans-serif",
+                lineHeight: 1.15,
+                fontFamily: theme.fontFamily,
                 textShadow: "0 6px 24px rgba(0, 0, 0, 0.72)",
               }}
             >
               {rawTitle}
             </h2>
 
-            {archetype === "pills" && featurePills.length > 0 && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+            {/* L3 Supporting Cards (CASCADE Staggered Reveal) */}
+            {(archetype === "pills" || archetype === "workflow") && featurePills.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
                 {featurePills.map((pill, pi) => {
                   const pSpring = spring({
                     frame: Math.max(0, frame - (pi + 1) * 5),
                     fps,
-                    config: { damping: 14, stiffness: 135 },
+                    config: { damping: 20, stiffness: 160, overshootClamping: true },
                   });
                   return (
                     <div
                       key={pill}
                       style={{
                         opacity: pSpring,
-                        transform: `translateY(${interpolate(pSpring, [0, 1], [10, 0])}px)`,
+                        transform: `translateY(${Math.round(interpolate(pSpring, [0, 1], [12, 0]))}px)`,
                         display: "flex",
                         alignItems: "center",
                         gap: 8,
-                        padding: "8px 14px",
+                        padding: "9px 15px",
                         borderRadius: 12,
-                        background: "rgba(9, 13, 24, 0.72)",
-                        border: "1px solid rgba(148, 163, 184, 0.3)",
+                        background: "rgba(9, 13, 24, 0.78)",
+                        border: `1px solid ${theme.accent}44`,
                         color: "#e2e8f0",
                         fontSize: isPortrait ? 15 : 17,
                         fontWeight: 700,
-                        fontFamily: "Inter, system-ui, sans-serif",
+                        fontFamily: theme.fontFamily,
                       }}
                     >
-                      <span style={{ width: 7, height: 7, borderRadius: 99, backgroundColor: "#38bdf8" }} />
+                      <span style={{ width: 7, height: 7, borderRadius: 99, backgroundColor: theme.accent }} />
                       <span>{pill}</span>
                     </div>
                   );
@@ -350,15 +448,15 @@ export const Scene: React.FC<{
                   alignItems: "center",
                   gap: 10,
                   marginTop: 16,
-                  padding: "10px 20px",
+                  padding: "10px 22px",
                   borderRadius: 999,
-                  background: "linear-gradient(90deg, #0ea5e9, #6366f1)",
+                  background: `linear-gradient(90deg, ${theme.accent}, ${theme.accent2})`,
                   color: "#ffffff",
                   fontSize: isPortrait ? 16 : 18,
                   fontWeight: 800,
-                  letterSpacing: 0.5,
-                  fontFamily: "Inter, system-ui, sans-serif",
-                  boxShadow: "0 10px 26px rgba(14, 165, 233, 0.42)",
+                  letterSpacing: 0.4,
+                  fontFamily: theme.fontFamily,
+                  boxShadow: `0 10px 26px ${theme.accent}55`,
                 }}
               >
                 <span>Register &amp; Build Today</span>
@@ -369,12 +467,69 @@ export const Scene: React.FC<{
         </AbsoluteFill>
       )}
 
-      {/* Layer 5: Word-Synced 2–3 Word Pop Captions */}
+      {/* L4: Full-Screen Data Info Bar on [NO AVATAR] scenes */}
+      {!isSlide && mascotLayout === "hidden" && tickerText && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: isPortrait ? "21%" : 28,
+            left: isPortrait ? 28 : 56,
+            right: isPortrait ? 28 : 56,
+            padding: "8px 14px",
+            borderRadius: 10,
+            background: "rgba(5, 8, 20, 0.72)",
+            borderLeft: `3px solid ${theme.accent}`,
+            color: "#cbd5e1",
+            fontSize: isPortrait ? 12 : 13,
+            fontWeight: 700,
+            letterSpacing: 1.1,
+            textTransform: "uppercase",
+            fontFamily: "Inter, system-ui, sans-serif",
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+            textOverflow: "ellipsis",
+            pointerEvents: "none",
+          }}
+        >
+          {tickerText}
+        </div>
+      )}
+
+      {/* Director-Guided Stabilized Anime Presenter Mascot (hidden on pure B-roll rotation scenes) */}
+      {!isSlide && mascotLayout !== "hidden" && (
+        <AnimeMascot
+          persona={avatarPersona}
+          emotion={mascotEmotion}
+          layout={mascotLayout}
+          isSpeaking={isSpeaking}
+          mascotSprites={mascotSprites}
+        />
+      )}
+
+      {/* Word-Synced Pop Captions */}
       {burnSubtitles && scene.narration && (
         <Subtitles
           text={scene.narration}
           wordTimings={scene.word_timings}
-          hasAvatarOverlay={hasAvatarOverlay}
+          hasAvatarOverlay={hasAvatarOverlay && mascotLayout !== "hidden"}
+        />
+      )}
+
+      {/* L5B: Theme Transition Flash / Grid Wipe Overlay */}
+      {flashOpacity > 0 && (
+        <AbsoluteFill style={{ backgroundColor: "#ffffff", opacity: flashOpacity, pointerEvents: "none" }} />
+      )}
+      {wipeX >= 0 && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: wipeX - 18,
+            width: 36,
+            background: `linear-gradient(90deg, transparent, ${theme.accent}66, transparent)`,
+            pointerEvents: "none",
+          }}
         />
       )}
     </AbsoluteFill>

@@ -12,7 +12,7 @@ import { initScormSimulatorModal, openScormSimulator } from './modals/scormSimul
 import { initSettingsAndOpsDrawers } from './modals/settingsDrawer.js';
 import { initStoryboardModal } from './modals/storyboard.js';
 import { initBatchTab, renderVoiceLibrary } from './tabs/batch.js';
-import { initCreateTab, onCreateTelemetryUpdate, resetProjectCanvas, setOutputType } from './tabs/create.js';
+import { initCreateTab, onCreateTelemetryUpdate, resetProjectCanvas, restoreCreateFromMetadata, setOutputType } from './tabs/create.js';
 import { initLibraryTab, refreshGallery, refreshVideoAssets, registerLibraryHooks } from './tabs/library.js';
 import { initScormTab, refreshScormPackages } from './tabs/scorm.js';
 
@@ -71,7 +71,13 @@ window.addEventListener('DOMContentLoaded', async () => {
         window.location.href = '/login';
     });
 
-    registerLibraryHooks({ switchWorkspace });
+    registerLibraryHooks({
+        switchWorkspace,
+        onRecreate: (meta) => {
+            switchWorkspace('create');
+            restoreCreateFromMetadata(meta);
+        },
+    });
     initSettingsAndOpsDrawers();
     initStoryboardModal();
     initScormSimulatorModal();

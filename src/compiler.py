@@ -462,6 +462,8 @@ def compile_final_video(
                 burn_subtitles=burn_subtitles,
                 avatar_image_path=avatar_image_path,
                 avatar_layout=avatar_layout,
+                avatar_persona=remotion_metadata.get("avatar_persona", "maya_fintech"),
+                theme_preset=remotion_metadata.get("theme_preset", "digital_grid"),
                 bgm_path=bgm_for_remotion,
                 sfx_path=sfx_for_remotion,
                 clip_paths=final_clips,
