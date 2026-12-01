@@ -327,15 +327,35 @@ def _write_pcm16_wav(out_path: Path, samples: np.ndarray, sample_rate: int = 441
         wf.writeframes(pcm.tobytes())
 
 
-def ensure_ambient_bgm_track() -> Optional[Path]:
-    """Synthesizes a warm harmonic ambient chord pad WAV in ASSETS_DIR (no FFmpeg pink-noise hiss)."""
-    bgm_file = ASSETS_DIR / "ambient_pad_v3.wav"
+def _resolve_custom_music_stem(theme_preset: str) -> Optional[Path]:
+    """Return user-supplied music stem from ASSETS_DIR/music matching theme or any audio file."""
+    music_dir = ASSETS_DIR / "music"
+    if not music_dir.is_dir():
+        return None
+    exts = (".mp3", ".wav", ".m4a", ".ogg")
+    for p in sorted(music_dir.iterdir()):
+        if p.is_file() and p.suffix.lower() in exts and theme_preset.lower() in p.stem.lower():
+            return p
+    for p in sorted(music_dir.iterdir()):
+        if p.is_file() and p.suffix.lower() in exts:
+            return p
+    return None
+
+
+def ensure_ambient_bgm_track(theme_preset: str = "digital_grid") -> Optional[Path]:
+    """Selects user music stem or synthesizes a theme-matched harmonic/upbeat WAV bed."""
+    custom = _resolve_custom_music_stem(theme_preset)
+    if custom:
+        return custom
+
+    is_upbeat = (theme_preset or "").lower() in ("deconstructed", "maximalist_type")
+    bgm_file = ASSETS_DIR / ("upbeat_tech_pulse_v1.wav" if is_upbeat else "ambient_pad_v3.wav")
     if bgm_file.exists() and bgm_file.stat().st_size > 10_000:
         return bgm_file
     try:
         ASSETS_DIR.mkdir(parents=True, exist_ok=True)
         sr = 44100
-        dur = 24.0
+        dur = 16.0 if is_upbeat else 24.0
         n = int(sr * dur)
         t = np.linspace(0.0, dur, n, endpoint=False)
         chords = [
@@ -350,7 +370,6 @@ def ensure_ambient_bgm_track() -> Optional[Path]:
         for idx, notes in enumerate(chords):
             start = idx * bar_len
             center = start + bar_len * 0.5
-            # Raised cosine window with smooth crossfade overlap
             dist = np.abs(((t - center + dur * 0.5) % dur) - dur * 0.5)
             env = np.clip(1.0 - dist / (bar_len * 0.65), 0.0, 1.0)
             env = 0.5 - 0.5 * np.cos(np.pi * env)
@@ -360,15 +379,24 @@ def ensure_ambient_bgm_track() -> Optional[Path]:
                 w = 0.32 if j == 0 else (0.16 / len(notes))
                 chord_l += w * np.sin(2.0 * np.pi * f * t)
                 chord_r += w * np.sin(2.0 * np.pi * (f * 1.0025) * t + 0.35 * j)
+            if is_upbeat:
+                # 120 BPM warm eighth-note arpeggio pulse + sub pump
+                beat_phase = (t * 2.0) % 1.0
+                pulse = 0.55 + 0.45 * np.exp(-beat_phase * 4.5)
+                arp_notes = np.asarray(notes[1:], dtype=np.float64)
+                arp_f = arp_notes[np.floor(t * 4.0).astype(int) % len(arp_notes)]
+                arp = 0.14 * np.exp(-((t * 4.0) % 1.0) * 6.0) * np.sin(2.0 * np.pi * arp_f * t)
+                chord_l = chord_l * pulse + arp
+                chord_r = chord_r * pulse + np.roll(arp, 240)
             left += env * chord_l
             right += env * chord_r
-        lfo = 0.85 + 0.15 * np.sin(2.0 * np.pi * 0.25 * t)
-        stereo = np.column_stack((left * lfo, right * lfo)) * 0.35
+        lfo = 0.88 + 0.12 * np.sin(2.0 * np.pi * (1.0 if is_upbeat else 0.25) * t)
+        stereo = np.column_stack((left * lfo, right * lfo)) * (0.38 if is_upbeat else 0.35)
         _write_pcm16_wav(bgm_file, stereo, sample_rate=sr)
         if bgm_file.exists():
             return bgm_file
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[Audio Synth Warning] Failed generating {bgm_file.name}: {exc}")
     return None
 
 
@@ -449,7 +477,8 @@ def compile_final_video(
     if engine == "remotion" and is_remotion_available() and remotion_metadata:
         try:
             print("[*] Compiling multi-layer video via Remotion React Engine...")
-            bgm_for_remotion = str(bgm_path) if bgm_path else (str(ensure_ambient_bgm_track()) if background_music else None)
+            active_theme = remotion_metadata.get("theme_preset", "digital_grid")
+            bgm_for_remotion = str(bgm_path) if bgm_path else (str(ensure_ambient_bgm_track(active_theme)) if background_music else None)
             sfx_for_remotion = str(ensure_transition_sfx_track() or "") or None
             return render_with_remotion(
                 title=remotion_metadata.get("title", "Production"),

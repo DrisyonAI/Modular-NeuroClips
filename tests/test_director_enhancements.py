@@ -265,3 +265,70 @@ def test_render_qa_gate_rejects_broken_outputs(tmp_path):
     with pytest.raises(RuntimeError, match="missing or too small"):
         verify_rendered_video(tiny)
 
+
+def test_theme_matched_bgm_and_custom_stem(tmp_path, monkeypatch):
+    """Verify theme-matched upbeat WAV synthesis and ASSETS_DIR/music custom stem precedence."""
+    bgm = ensure_ambient_bgm_track("deconstructed")
+    assert bgm is not None and bgm.name == "upbeat_tech_pulse_v1.wav"
+    assert bgm.exists() and bgm.stat().st_size > 10_000
+
+    monkeypatch.setattr("src.compiler.ASSETS_DIR", tmp_path)
+    music_dir = tmp_path / "music"
+    music_dir.mkdir(parents=True)
+    custom = music_dir / "deconstructed_promo.wav"
+    custom.write_bytes(b"RIFF" + b"\x00" * 100)
+    picked = ensure_ambient_bgm_track("deconstructed")
+    assert picked == custom
+
+
+def test_render_qa_loudness_normalization(tmp_path):
+    """Verify -14 LUFS loudness normalization updates integrated loudness on MP4 audio."""
+    import subprocess
+    from src.services.render_qa import normalize_video_loudness, verify_rendered_video
+
+    sample = tmp_path / "quiet.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-f", "lavfi", "-i", "color=c=black:s=160x90:r=15:d=2",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+            "-af", "volume=-18dB",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+            str(sample),
+        ],
+        capture_output=True,
+        check=True,
+    )
+    assert normalize_video_loudness(sample) is True
+    report = verify_rendered_video(sample, expected_min_dur=1.0, expect_audio=True)
+    assert report["ok"] is True
+    assert report["integrated_lufs"] is not None
+    assert -16.5 <= report["integrated_lufs"] <= -11.5
+
+
+def test_scriptwriter_ollama_model_resolution(monkeypatch):
+    """Verify Ollama model discovery skips embedding models and falls back across installed chat models."""
+    import io
+    import json
+    from src.agents import scriptwriter
+
+    monkeypatch.setattr(scriptwriter, "_OLLAMA_SKIP_UNTIL", 0.0)
+
+    class _FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    payload = json.dumps({
+        "models": [
+            {"name": "nomic-embed-text:latest"},
+            {"name": "qwen2.5-coder:3b"},
+        ]
+    }).encode("utf-8")
+    monkeypatch.setattr(scriptwriter.urllib.request, "urlopen", lambda req, timeout=2.5: _FakeResp(payload))
+
+    agent = scriptwriter.ScriptwriterAgent(ollama_host="http://127.0.0.1:11434", model_name="missing:latest")
+    assert agent._resolve_ollama_model() == "qwen2.5-coder:3b"
+
+

@@ -11,6 +11,7 @@ from src.agents.scriptwriter import ScriptwriterAgent
 
 class VideoScene(BaseModel):
     scene_id: int = Field(description="Sequential index starting from 1")
+    title: str = Field(default="", description="Punchy headline for storyboard UI and kinetic overlay.")
     visual_prompt: str = Field(default="", description="Detailed text-to-image prompt with style and character consistency.")
     motion_prompt: str = Field(default="Slow subtle cinematic camera motion", description="Action and camera movement prompt for video generation.")
     narration: Optional[str] = Field(default="", description="Spoken narration for this scene")
@@ -63,6 +64,7 @@ class ScriptOrchestrator:
         legacy_scenes = [
             VideoScene(
                 scene_id=s.scene_id,
+                title=s.title,
                 visual_prompt=s.visual_description,
                 motion_prompt=s.motion_prompt,
                 narration=s.narration,

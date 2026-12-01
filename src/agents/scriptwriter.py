@@ -4,10 +4,13 @@ Transforms raw curriculum queries and ingested documents into pedagogical multi-
 """
 import re
 import json
+import time
 import urllib.request
 from typing import List, Optional
 from src.contracts.persona import PersonaIdentityContract, RegionLocaleEnum
 from src.contracts.script_contract import ScriptScene, ScriptContract
+
+_OLLAMA_SKIP_UNTIL = 0.0
 
 
 class ScriptwriterAgent:
@@ -16,9 +19,102 @@ class ScriptwriterAgent:
     narration pacing, and visual prompt description.
     """
 
-    def __init__(self, ollama_host: str = "http://localhost:11434", model_name: str = "llama3.1:8b"):
-        self.ollama_host = ollama_host
+    def __init__(self, ollama_host: str = "http://localhost:11434", model_name: str = "gemma3:4b"):
+        self.ollama_host = ollama_host.rstrip("/")
         self.model_name = model_name
+
+    def _resolve_ollama_model(self) -> Optional[str]:
+        """Discover a live Ollama chat model (skipping embedding models) with 60s failure circuit breaker."""
+        global _OLLAMA_SKIP_UNTIL
+        if time.monotonic() < _OLLAMA_SKIP_UNTIL:
+            return None
+        try:
+            req = urllib.request.Request(f"{self.ollama_host}/api/tags", method="GET")
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            names = [m.get("name", "") for m in (data.get("models") or []) if m.get("name")]
+            chat_models = [n for n in names if "embed" not in n.lower()]
+            if not chat_models:
+                return None
+            if self.model_name in chat_models:
+                return self.model_name
+            for pref in ("gemma3:4b", "gemma4:12b", "llama3.1:8b", "qwen2.5-coder:3b"):
+                if pref in chat_models:
+                    return pref
+            return chat_models[0]
+        except Exception:
+            _OLLAMA_SKIP_UNTIL = time.monotonic() + 60.0
+            return None
+
+    def _generate_scenes_via_ollama(
+        self,
+        topic: str,
+        scene_count: int,
+        persona: PersonaIdentityContract,
+        art_style: str,
+    ) -> Optional[List[ScriptScene]]:
+        """Use local Ollama LLM to craft crisp, hook-first storyboard scenes."""
+        model = self._resolve_ollama_model()
+        if not model:
+            return None
+        prompt = (
+            f"You are an expert short-form video director and scriptwriter.\n"
+            f"Persona: {persona.display_name} ({persona.industry_domain}).\n"
+            f"Visual style: {art_style}.\n"
+            f"Task: Break this topic into EXACTLY {scene_count} crisp scenes.\n"
+            f"Rules:\n"
+            f"- Scene 1 MUST open with a bold scroll-stopping hook (NEVER 'Welcome to this overview').\n"
+            f"- Keep all exact numbers, prices, percentages, dates, and product/event names verbatim.\n"
+            f"- Each scene title must be 3 to 7 punchy words.\n"
+            f"- Each narration must be 12 to 24 natural spoken words with zero bracket tags or emojis.\n"
+            f"- Each visual_prompt must be 4 to 8 concrete visual keywords suitable for stock B-roll or AI scene search.\n"
+            f'Return ONLY valid JSON: {{"course_title": "...", "scenes": [{{"title": "...", "narration": "...", "visual_prompt": "...", "motion_prompt": "..."}}]}}\n'
+            f"Topic:\n{topic[:1800]}"
+        )
+        try:
+            body = json.dumps({
+                "model": model,
+                "prompt": prompt,
+                "format": "json",
+                "stream": False,
+                "options": {"temperature": 0.4},
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                f"{self.ollama_host}/api/generate",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=35) as resp:
+                outer = json.loads(resp.read().decode("utf-8"))
+            parsed = json.loads(outer.get("response", "{}"))
+            raw_scenes = parsed.get("scenes") or []
+            if not raw_scenes:
+                return None
+
+            out: List[ScriptScene] = []
+            for idx, item in enumerate(raw_scenes[:scene_count], start=1):
+                narr = self.clean_text_segment(str(item.get("narration") or ""))
+                title_txt = self.clean_text_segment(str(item.get("title") or f"Key Concept {idx}"))[:64]
+                vis = self.clean_text_segment(str(item.get("visual_prompt") or title_txt))
+                mot = self.clean_text_segment(str(item.get("motion_prompt") or "Smooth cinematic push in"))
+                if not narr:
+                    continue
+                est_dur = max(round(len(narr.split()) / (145 * persona.default_speed) * 60, 1), 3.5)
+                out.append(
+                    ScriptScene(
+                        scene_id=idx,
+                        title=title_txt,
+                        narration=narr,
+                        visual_description=f"{vis}, {art_style}",
+                        motion_prompt=mot,
+                        estimated_duration_sec=est_dur,
+                    )
+                )
+            return out or None
+        except Exception as exc:
+            print(f"[Ollama Scriptwriter Notice] Falling back to rule chunker ({exc})")
+            return None
 
     def clean_text_segment(self, text: str) -> str:
         """Cleans and sanitizes raw text fragments."""
@@ -150,7 +246,14 @@ class ScriptwriterAgent:
                 )
             ]
 
-        # Dynamic sentence chunking
+        # Dynamic LLM Scene Decomposition via local Ollama (with deterministic fallback)
+        llm_scenes = self._generate_scenes_via_ollama(
+            topic=topic, scene_count=scene_count, persona=persona, art_style=art_style
+        )
+        if llm_scenes:
+            return llm_scenes
+
+        # Deterministic Fallback Chunking
         sentences = [s.strip() for s in re.split(r"[.!?]+", topic) if len(s.strip()) > 8]
         if not sentences:
             sentences = [topic.strip()]

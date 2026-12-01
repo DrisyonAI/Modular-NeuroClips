@@ -16,7 +16,7 @@ from src.services.audio_service import (
     resolve_video_path,
 )
 from src.services.director_decisions import decide_scene_direction, resolve_theme_preset
-from src.services.render_qa import verify_rendered_video
+from src.services.render_qa import normalize_video_loudness, verify_rendered_video
 from src.services.job_manager import job_manager
 from src.services.video_generation_service import VideoGenerationService
 
@@ -430,7 +430,9 @@ def run_production_pipeline(
             background_music=background_music,
         )
 
-        # Post-render ffprobe QA gate before exposing completion
+        # Normalize audio loudness (-14 LUFS, -c:v copy) & verify with ffprobe QA gate
+        if audio_param or background_music:
+            normalize_video_loudness(final_video)
         expected_total_dur = sum(float(sc.get("duration_seconds", 4)) for sc in scenes)
         qa_report = verify_rendered_video(
             final_video,
@@ -438,12 +440,13 @@ def run_production_pipeline(
             expect_audio=bool(audio_param or background_music),
         )
         job["qa_report"] = qa_report
+        lufs_str = f" | {qa_report['integrated_lufs']} LUFS" if qa_report.get("integrated_lufs") is not None else ""
         job_manager.log_milestone(
             job_id,
             "compilation",
             "Post-render QA verified",
             96,
-            f"[QA Gate] {qa_report['width']}x{qa_report['height']} {qa_report['duration_sec']}s ({qa_report['codec_video']}/{qa_report['codec_audio']})",
+            f"[QA Gate] {qa_report['width']}x{qa_report['height']} {qa_report['duration_sec']}s ({qa_report['codec_video']}/{qa_report['codec_audio']}{lufs_str})",
         )
 
         # Persist Recreate sidecar (.meta.json) + render learning log (render_log.jsonl)

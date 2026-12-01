@@ -1,11 +1,79 @@
 """
-Post-render media verification gate.
-Validates rendered MP4 files with ffprobe before marking a job complete.
+Post-render media normalization & verification gate.
+Applies audio-only -14 LUFS loudness normalization (-c:v copy) and validates rendered MP4s with ffprobe.
 """
 import json
+import re
+import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any, Dict, Optional, Union
+
+
+def normalize_video_loudness(
+    video_path: Union[str, Path],
+    target_i: float = -14.0,
+    target_tp: float = -1.5,
+    target_lra: float = 11.0,
+) -> bool:
+    """
+    Audio-only -14 LUFS loudness normalization preserving the video bitstream untouched (-c:v copy).
+    Returns True when normalized safely, False if skipped/unavailable.
+    """
+    src = Path(video_path)
+    if not src.is_file() or src.stat().st_size < 10_000 or not shutil.which("ffmpeg"):
+        return False
+
+    tmp = src.with_name(f".norm_{src.name}")
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(src),
+                "-c:v",
+                "copy",
+                "-af",
+                f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-movflags",
+                "+faststart",
+                str(tmp),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 10_000:
+            shutil.move(str(tmp), str(src))
+            return True
+    except Exception:
+        pass
+    finally:
+        tmp.unlink(missing_ok=True)
+    return False
+
+
+def _measure_integrated_lufs(path: Path) -> Optional[float]:
+    if not shutil.which("ffmpeg"):
+        return None
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-nostats", "-i", str(path), "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        matches = re.findall(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", proc.stderr or "")
+        if matches:
+            return round(float(matches[-1]), 2)
+    except Exception:
+        pass
+    return None
 
 
 def verify_rendered_video(
@@ -72,6 +140,8 @@ def verify_rendered_video(
                 f"Render QA failed: A/V stream duration drift {abs(v_dur - a_dur):.2f}s exceeds 2.5s"
             )
 
+    lufs = _measure_integrated_lufs(path) if a_stream else None
+
     return {
         "ok": True,
         "width": width,
@@ -81,4 +151,5 @@ def verify_rendered_video(
         "codec_video": v_stream.get("codec_name"),
         "codec_audio": a_stream.get("codec_name") if a_stream else None,
         "r_frame_rate": v_stream.get("r_frame_rate"),
+        "integrated_lufs": lufs,
     }
