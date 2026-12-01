@@ -1,7 +1,9 @@
 import re
+import wave
 from typing import List, Optional, Dict, Any
 import subprocess
 from pathlib import Path
+import numpy as np
 from src.config import OUTPUT_DIR, ASSETS_DIR, RENDER_WIDTH, RENDER_HEIGHT
 from src.remotion_renderer import is_remotion_available, render_with_remotion
 
@@ -63,13 +65,36 @@ def generate_srt_subtitles(scenes: List[Dict[str, Any]], output_srt_path: Path,
     for scene in scenes:
         duration = float(scene.get("duration_seconds", 5.0))
         narration = scene.get("narration", "").strip()
-        if not narration:
-            narration = scene.get("visual_prompt", "").strip()[:80]
-
         cleaned_text = strip_director_cues(re.sub(r"\s+", " ", narration))
+        word_timings = scene.get("word_timings") or []
+
         if not cleaned_text:
             current_time += duration
             continue
+
+        # Prefer measured WordBoundary timestamps grouped into 5-word caption cues
+        if isinstance(word_timings, list) and len(word_timings) >= 2:
+            group_size = 5
+            for gi in range(0, len(word_timings), group_size):
+                grp = word_timings[gi : gi + group_size]
+                phrase = " ".join(str(w.get("text", "")).strip() for w in grp if str(w.get("text", "")).strip())
+                if not phrase:
+                    continue
+                w_start = current_time + float(grp[0].get("start_sec", 0.0))
+                w_end = current_time + float(grp[-1].get("end_sec", w_start - current_time + 0.4))
+                if gi + group_size < len(word_timings):
+                    next_start = current_time + float(word_timings[gi + group_size].get("start_sec", w_end - current_time))
+                    w_end = max(w_end, min(next_start, current_time + duration))
+                else:
+                    w_end = min(current_time + duration, max(w_end, w_start + 0.35))
+                srt_lines.append(f"{cue_index}")
+                srt_lines.append(f"{format_srt_time(w_start)} --> {format_srt_time(w_end)}")
+                srt_lines.append(phrase)
+                srt_lines.append("")
+                cue_index += 1
+            current_time += duration
+            continue
+
         chunks = chunk_narration(cleaned_text, budget) or [cleaned_text]
 
         # Share the scene's time out by length, so a long chunk is not flashed for
@@ -291,25 +316,85 @@ def build_subtitle_filter(subtitle_path: str, in_label: str,
     return f"{in_label}ass='{escaped}'{out_label}"
 
 
+def _write_pcm16_wav(out_path: Path, samples: np.ndarray, sample_rate: int = 44100) -> None:
+    """Write normalized stereo PCM16 WAV file without external audio tools."""
+    clipped = np.clip(samples, -0.95, 0.95)
+    pcm = (clipped * 32767.0).astype("<i2")
+    with wave.open(str(out_path), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm.tobytes())
+
+
 def ensure_ambient_bgm_track() -> Optional[Path]:
-    """Ensures a subtle, warm ambient background music track exists in ASSETS_DIR."""
-    bgm_file = ASSETS_DIR / "ambient_bed.mp3"
-    if bgm_file.exists() and bgm_file.stat().st_size > 1000:
+    """Synthesizes a warm harmonic ambient chord pad WAV in ASSETS_DIR (no FFmpeg pink-noise hiss)."""
+    bgm_file = ASSETS_DIR / "ambient_pad_v3.wav"
+    if bgm_file.exists() and bgm_file.stat().st_size > 10_000:
         return bgm_file
     try:
         ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-        cmd = [
-            "ffmpeg", "-y",
-            "-f", "lavfi",
-            "-i", "sine=frequency=216:beep_factor=0,volume=0.06",
-            "-t", "120",
-            "-c:a", "libmp3lame",
-            "-b:a", "128k",
-            str(bgm_file)
+        sr = 44100
+        dur = 24.0
+        n = int(sr * dur)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        chords = [
+            (110.0, 220.0, 261.63, 329.63, 493.88),  # Am9
+            (87.31, 174.61, 220.0, 261.63, 349.23),  # Fmaj7
+            (130.81, 261.63, 329.63, 392.0, 493.88), # Cmaj7
+            (98.00, 196.00, 293.66, 392.0, 440.0),   # G6/sus
         ]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if res.returncode == 0 and bgm_file.exists():
+        bar_len = dur / len(chords)
+        left = np.zeros(n, dtype=np.float64)
+        right = np.zeros(n, dtype=np.float64)
+        for idx, notes in enumerate(chords):
+            start = idx * bar_len
+            center = start + bar_len * 0.5
+            # Raised cosine window with smooth crossfade overlap
+            dist = np.abs(((t - center + dur * 0.5) % dur) - dur * 0.5)
+            env = np.clip(1.0 - dist / (bar_len * 0.65), 0.0, 1.0)
+            env = 0.5 - 0.5 * np.cos(np.pi * env)
+            chord_l = np.zeros(n, dtype=np.float64)
+            chord_r = np.zeros(n, dtype=np.float64)
+            for j, f in enumerate(notes):
+                w = 0.32 if j == 0 else (0.16 / len(notes))
+                chord_l += w * np.sin(2.0 * np.pi * f * t)
+                chord_r += w * np.sin(2.0 * np.pi * (f * 1.0025) * t + 0.35 * j)
+            left += env * chord_l
+            right += env * chord_r
+        lfo = 0.85 + 0.15 * np.sin(2.0 * np.pi * 0.25 * t)
+        stereo = np.column_stack((left * lfo, right * lfo)) * 0.35
+        _write_pcm16_wav(bgm_file, stereo, sample_rate=sr)
+        if bgm_file.exists():
             return bgm_file
+    except Exception:
+        pass
+    return None
+
+
+def ensure_transition_sfx_track() -> Optional[Path]:
+    """Synthesizes a soft air-whoosh transition WAV for Remotion scene cuts."""
+    sfx_file = ASSETS_DIR / "transition_whoosh_v1.wav"
+    if sfx_file.exists() and sfx_file.stat().st_size > 1000:
+        return sfx_file
+    try:
+        ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+        sr = 44100
+        dur = 0.42
+        n = int(sr * dur)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        env = np.sin(np.pi * t / dur) ** 1.8
+        rng = np.random.default_rng(42)
+        noise = rng.standard_normal(n)
+        # Soft moving average low-pass for silky air whoosh (not harsh white hiss)
+        kernel = np.ones(48) / 48.0
+        air = np.convolve(noise, kernel, mode="same")
+        sub = 0.28 * np.sin(2.0 * np.pi * (160.0 - 95.0 * (t / dur)) * t)
+        sig = env * (air * 0.42 + sub)
+        stereo = np.column_stack((sig, np.roll(sig, 16))) * 0.55
+        _write_pcm16_wav(sfx_file, stereo, sample_rate=sr)
+        if sfx_file.exists():
+            return sfx_file
     except Exception:
         pass
     return None
@@ -364,6 +449,8 @@ def compile_final_video(
     if engine == "remotion" and is_remotion_available() and remotion_metadata:
         try:
             print("[*] Compiling multi-layer video via Remotion React Engine...")
+            bgm_for_remotion = str(bgm_path) if bgm_path else (str(ensure_ambient_bgm_track()) if background_music else None)
+            sfx_for_remotion = str(ensure_transition_sfx_track() or "") or None
             return render_with_remotion(
                 title=remotion_metadata.get("title", "Production"),
                 art_style_preset=remotion_metadata.get("art_style_preset", "Cinematic"),
@@ -371,15 +458,25 @@ def compile_final_video(
                 output_filename=output_filename,
                 audio_path=audio_path,
                 width=width,
-                height=height
+                height=height,
+                burn_subtitles=burn_subtitles,
+                avatar_image_path=avatar_image_path,
+                avatar_layout=avatar_layout,
+                bgm_path=bgm_for_remotion,
+                sfx_path=sfx_for_remotion,
+                clip_paths=final_clips,
             )
         except Exception as err:
             print(f"[Remotion Warning] Failed ({err}). Falling back to FFmpeg multi-layer.")
 
     # 2. FFmpeg Multi-Layer PiP & Subtitles Concatenation
+    valid_clips = [c for c in final_clips if c and Path(c).is_file() and Path(c).stat().st_size > 1024]
+    if not valid_clips:
+        raise RuntimeError("No valid non-empty video clips available for compilation.")
+
     concat_list_path = OUTPUT_DIR / f"concat_{Path(output_filename).stem}.txt"
     with open(concat_list_path, "w") as f:
-        for clip in final_clips:
+        for clip in valid_clips:
             f.write(f"file '{Path(clip).resolve()}'\n")
 
     has_audio = audio_path and Path(audio_path).exists() and Path(audio_path).stat().st_size > 100
@@ -399,8 +496,8 @@ def compile_final_video(
     try:
         filter_parts = []
         filter_parts.append(
-            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[bg]"
+            f"[0:v]fps=30,scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[bg]"
         )
         last_v = "[bg]"
 
@@ -409,7 +506,7 @@ def compile_final_video(
 
         voice_idx = None
         if has_audio:
-            inputs.extend(["-stream_loop", "-1", "-i", str(Path(audio_path).resolve())])
+            inputs.extend(["-i", str(Path(audio_path).resolve())])
             voice_idx = input_count
             input_count += 1
 
@@ -447,16 +544,19 @@ def compile_final_video(
                 filter_parts.append(build_subtitle_filter(ass_file, last_v))
                 last_v = "[v_sub]"
 
-        # Audio mixing if background music is active
+        # Audio mixing with sidechain ducking when background music is active
         audio_map = None
         if has_bgm and voice_idx is not None:
             filter_parts.append(
-                f"[{voice_idx}:a]volume=1.0[a_voice];[{bgm_idx}:a]volume=0.10[a_bgm];"
-                f"[a_voice][a_bgm]amix=inputs=2:duration=first:dropout_transition=2[a_out]"
+                f"[{voice_idx}:a]apad,asplit=2[a_v_sc][a_v_mix];"
+                f"[{bgm_idx}:a]volume=0.14[a_bgm_raw];"
+                f"[a_bgm_raw][a_v_sc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=250[a_bgm_duck];"
+                f"[a_v_mix][a_bgm_duck]amix=inputs=2:duration=first:dropout_transition=2[a_out]"
             )
             audio_map = "[a_out]"
         elif voice_idx is not None:
-            audio_map = f"{voice_idx}:a:0"
+            filter_parts.append(f"[{voice_idx}:a]apad[a_out]")
+            audio_map = "[a_out]"
 
         filter_complex_str = ";".join(filter_parts)
 

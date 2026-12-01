@@ -10,11 +10,13 @@ ENV PYTHONUNBUFFERED=1 \
     DASHBOARD_PORT=8000 \
     DEVICE=cpu
 
-# Install system dependencies, FFmpeg & Fonts
+# Install system dependencies, FFmpeg, Chromium NSS/NSPR runtime libs & Fonts
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     fonts-dejavu-core \
     fonts-liberation \
+    libnspr4 \
+    libnss3 \
     curl \
     git \
     build-essential \

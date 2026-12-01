@@ -139,21 +139,30 @@ export function resetProjectCanvas() {
     showToast('Started a clean project canvas.', 'info');
 }
 
+function toRenderUrl(rawPath) {
+    if (!rawPath) return '';
+    const s = String(rawPath).trim();
+    if (s.startsWith('/static_') || s.startsWith('http://') || s.startsWith('https://')) return s;
+    const fname = s.split(/[/\\]/).pop();
+    return fname ? `/static_renders/${encodeURIComponent(fname)}` : '';
+}
+
 export function onCreateTelemetryUpdate(job) {
     if (!job) return;
-    const pct = Math.max(0, Math.min(100, Number(job.progress || 0)));
+    const pct = Math.max(0, Math.min(100, Number(job.progress_percent ?? job.progress ?? 0)));
+    const status = String(job.status || '').toLowerCase();
     const phaseEl = $('director-pipeline-phase');
     const progWrap = $('create-progress-wrap');
     const progBar = $('create-progress-bar');
     const stageTxt = $('create-stage-text');
 
-    if (job.status === 'running' || job.status === 'queued') {
+    if (['in_progress', 'running', 'queued', 'initializing'].includes(status)) {
         progWrap?.classList.remove('hidden');
         if (progBar) progBar.style.width = `${pct}%`;
         if (stageTxt) stageTxt.innerText = job.current_step || `Rendering ${pct}%`;
         if (phaseEl) phaseEl.innerText = `${pct}%`;
         updateVaultRenderingCard(job);
-    } else if (job.status === 'completed') {
+    } else if (status === 'complete' || status === 'completed') {
         if (progBar) progBar.style.width = '100%';
         if (stageTxt) stageTxt.innerText = 'Render complete!';
         if (phaseEl) phaseEl.innerText = 'Ready';
@@ -161,23 +170,25 @@ export function onCreateTelemetryUpdate(job) {
 
         if (!hasFetchedCompletedJob(job.job_id)) {
             markCompletedJobFetched(job.job_id);
-            const isSlide = job.output_type === 'slide' || String(job.output_url || '').endsWith('.png');
-            const outUrl = job.output_url;
-            const filename = outUrl ? outUrl.split('/').pop() : '';
+            const rawOut = job.output_url || job.output_path || '';
+            const isSlide = job.output_type === 'slide' || String(rawOut).endsWith('.png');
+            const outUrl = toRenderUrl(rawOut);
+            const srtUrl = job.srt_url || (job.srt_path ? toRenderUrl(job.srt_path) : null);
+            const filename = rawOut ? rawOut.split(/[/\\]/).pop() : '';
             if (outUrl) {
                 showStageOutput({
                     videoUrl: isSlide ? null : outUrl,
                     slideUrl: isSlide ? outUrl : null,
-                    srtUrl: job.srt_url || null,
+                    srtUrl,
                     filename,
                 });
             }
             refreshGallery(true);
             showToast('Render completed!', 'success');
         }
-    } else if (job.status === 'failed') {
+    } else if (status === 'failed') {
         if (phaseEl) phaseEl.innerText = 'Failed';
-        if (stageTxt) stageTxt.innerText = job.error || 'Pipeline failed';
+        if (stageTxt) stageTxt.innerText = job.last_error || job.error || 'Pipeline failed';
         removeVaultRenderingCard();
     }
 }
@@ -199,7 +210,7 @@ function collectGenerationPayload() {
         language: $('create-language-select')?.value || 'en-US',
         voice: $('voice-select')?.value || 'en-IN-NeerjaNeural',
         speech_rate: parseFloat($('speed-slider')?.value || '1.0') || 1.0,
-        compiler_engine: $('engine-select')?.value || 'ffmpeg',
+        compiler_engine: $('engine-select')?.value || 'remotion',
         avatar_persona: $('avatar-persona-select')?.value || 'maya_fintech',
         avatar_layout: $('avatar-layout-select')?.value || 'pip_bottom_right',
         burn_subtitles: Boolean($('burn-subtitles-chk')?.checked),

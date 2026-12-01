@@ -114,7 +114,7 @@ class DirectorAgent:
         elevenlabs_voice_id: Optional[str] = None,
         stability: float = 0.75,
         similarity_boost: float = 0.75,
-        compiler_engine: str = "ffmpeg",
+        compiler_engine: str = "remotion",
         avatar_layout: str = "pip_bottom_right",
         custom_avatar_path: Optional[str] = None,
         burn_subtitles: bool = True,

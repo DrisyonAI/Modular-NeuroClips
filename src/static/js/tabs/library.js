@@ -61,7 +61,7 @@ export function updateVaultRenderingCard(job) {
         card.className = 'surface-inset p-4 rounded-xl space-y-2.5 border border-sky-500/40';
         grid.prepend(card);
     }
-    const pct = Math.max(0, Math.min(100, Number(job.progress || 0)));
+    const pct = Math.max(0, Math.min(100, Number(job.progress_percent ?? job.progress ?? 0)));
     card.innerHTML = `
         <div class="flex items-center justify-between text-xs">
             <span class="font-semibold text-white truncate">${escapeHtml(job.topic || 'Active Render')}</span>

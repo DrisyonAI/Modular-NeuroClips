@@ -10,7 +10,8 @@ from src.config import OUTPUT_DIR, ASSETS_DIR, RESOLUTION_PROFILES, get_resoluti
 from src.pipeline import MediaGenerationEngine, VRAMGuard
 from src.compiler import compile_final_video, generate_srt_subtitles
 from src.services.audio_service import (
-    generate_voiceover_audio_sync,
+    concat_audio_files,
+    generate_voiceover_with_timings_sync,
     translate_narration_text,
     resolve_video_path,
 )
@@ -27,7 +28,7 @@ def run_production_pipeline(
     language: str = "en-US",
     voice: str = "en-IN-NeerjaNeural",
     speech_rate: float = 1.0,
-    compiler_engine: str = "ffmpeg",
+    compiler_engine: str = "remotion",
     avatar_persona: str = "maya_fintech",
     avatar_layout: str = "pip_bottom_right",
     burn_subtitles: bool = True,
@@ -67,17 +68,120 @@ def run_production_pipeline(
         # Multi-Language Dubbing
         if language != "en-US":
             job_manager.log_milestone(
-                job_id, "scripting", f"Translating script into {language}...", 32, f"Dubbing narration into {language}"
+                job_id, "scripting", f"Translating script into {language}...", 22, f"Dubbing narration into {language}"
             )
             for sc in scenes:
                 raw_narr = sc.get("narration", "")
                 if raw_narr:
                     sc["narration"] = translate_narration_text(raw_narr, language)
 
-        # MILESTONES 2 & 3: KEYFRAMES & ANIMATION
+        # MILESTONE 2 (AUDIO-FIRST): Synthesize TTS & measure real durations BEFORE rendering visuals
+        # This eliminates scene-vs-narration drift, audio loops, and mid-sentence cutoffs.
+        is_silent_requested = (voiceover_script is not None and not voiceover_script.strip())
+        audio_file = OUTPUT_DIR / f"audio_{job_id}.mp3"
+        has_master_audio = False
+        narration_text = ""
+
+        if is_silent_requested:
+            burn_subtitles = False
+            for sc in scenes:
+                sc["narration"] = ""
+                sc["word_timings"] = []
+            job_manager.log_milestone(
+                job_id, "voiceover", "Silent mode active (Zero narration requested)", 28, "Zero voiceover synthesized"
+            )
+        else:
+            scene_has_narration = any(bool((s.get("narration") or "").strip()) for s in scenes)
+            explicit_script = voiceover_script.strip() if (voiceover_script and voiceover_script.strip()) else ""
+
+            if explicit_script and (not scene_has_narration or explicit_script != (topic or "").strip()):
+                narration_text = explicit_script
+                job_manager.log_milestone(
+                    job_id, "voiceover", f"Synthesizing voiceover ({voice}, {speech_rate}x)...", 26, f"Measuring audio timings for '{title}'"
+                )
+                tts_res = generate_voiceover_with_timings_sync(
+                    text=explicit_script,
+                    voice=voice,
+                    speech_rate=speech_rate,
+                    output_path=audio_file,
+                    pitch=pitch,
+                    volume=volume,
+                    voice_provider=voice_provider,
+                    elevenlabs_api_key=elevenlabs_api_key,
+                    elevenlabs_voice_id=elevenlabs_voice_id,
+                    stability=stability,
+                    similarity_boost=similarity_boost,
+                )
+                if tts_res.get("ok"):
+                    has_master_audio = True
+                    job["audio_paths"] = [str(audio_file)]
+                    total_audio_dur = max(3.0, float(tts_res.get("duration_sec") or 4.0))
+                    per_scene_dur = round((total_audio_dur / max(1, len(scenes))) + 0.15, 2)
+                    all_words = tts_res.get("word_timings") or []
+                    for i, sc in enumerate(scenes):
+                        sc["duration_seconds"] = max(2.5, per_scene_dur)
+                        win_start = i * per_scene_dur
+                        win_end = (i + 1) * per_scene_dur
+                        sc_words = [
+                            {
+                                "text": w["text"],
+                                "start_sec": round(max(0.0, w["start_sec"] - win_start), 3),
+                                "end_sec": round(max(0.05, w["end_sec"] - win_start), 3),
+                            }
+                            for w in all_words
+                            if win_start <= float(w.get("start_sec", 0.0)) < win_end
+                        ]
+                        sc["word_timings"] = sc_words
+                        sc["narration"] = " ".join(w["text"] for w in sc_words)
+            else:
+                if not scene_has_narration and (topic or title):
+                    scenes[0]["narration"] = topic or title
+                job_manager.log_milestone(
+                    job_id, "voiceover", f"Synthesizing scene audio ({voice}, {speech_rate}x)...", 26, f"Per-scene WordBoundary alignment for '{title}'"
+                )
+                scene_audio_files: List[Path] = []
+                narr_parts: List[str] = []
+                for idx, sc in enumerate(scenes, start=1):
+                    sc_narr = (sc.get("narration") or "").strip()
+                    if not sc_narr:
+                        sc["word_timings"] = []
+                        continue
+                    narr_parts.append(sc_narr)
+                    sc_audio_path = OUTPUT_DIR / f"audio_{job_id}_s{idx}.mp3"
+                    tts_res = generate_voiceover_with_timings_sync(
+                        text=sc_narr,
+                        voice=voice,
+                        speech_rate=speech_rate,
+                        output_path=sc_audio_path,
+                        pitch=pitch,
+                        volume=volume,
+                        voice_provider=voice_provider,
+                        elevenlabs_api_key=elevenlabs_api_key,
+                        elevenlabs_voice_id=elevenlabs_voice_id,
+                        stability=stability,
+                        similarity_boost=similarity_boost,
+                    )
+                    if tts_res.get("ok"):
+                        scene_audio_files.append(sc_audio_path)
+                        measured = float(tts_res.get("duration_sec") or sc.get("duration_seconds", 4.0))
+                        sc["duration_seconds"] = max(2.5, round(measured + 0.35, 2))
+                        sc["word_timings"] = tts_res.get("word_timings") or []
+                    else:
+                        sc["word_timings"] = []
+                narration_text = " ".join(narr_parts)
+                if scene_audio_files and concat_audio_files(scene_audio_files, audio_file):
+                    has_master_audio = True
+                    job["audio_paths"] = [str(audio_file)]
+                if not narration_text:
+                    burn_subtitles = False
+
+        # MILESTONES 3 & 4: KEYFRAMES & ANIMATION (Matched strictly to measured scene durations)
         clip_paths: List[str] = []
         keyframe_paths: List[str] = []
         total = max(1, len(scenes))
+        vgs = VideoGenerationService()
+        is_remotion = (compiler_engine or "remotion").strip().lower() == "remotion"
+        used_stock_ids = set()
 
         for idx, scene in enumerate(scenes, start=1):
             job["processed_scenes"] = idx
@@ -94,7 +198,6 @@ def run_production_pipeline(
 
             resolved_v_path = resolve_video_path(v_url) if (v_type == "uploaded_video" and v_url) else None
 
-            # Multimodal Reference Media Support (Uploaded Image or Video)
             ref_image_path = None
             if not resolved_v_path and reference_media_url and idx == 1:
                 ref_candidate = Path(reference_media_url)
@@ -113,16 +216,16 @@ def run_production_pipeline(
                         ref_image_path = str(ref_candidate)
 
             if resolved_v_path:
-                base_p = 30 + int(((idx - 0.5) / total) * 35)
+                base_p = 35 + int(((idx - 0.5) / total) * 45)
                 job_manager.log_milestone(
-                    job_id, "keyframes", f"Extracting frame from video asset {idx}/{total}...", base_p, f"Scene {idx}: Using user video clip -> {Path(resolved_v_path).name}"
+                    job_id, "keyframes", f"Extracting frame from video asset {idx}/{total}...", base_p, f"Scene {idx}: Using video clip -> {Path(resolved_v_path).name}"
                 )
                 kf_path = str(OUTPUT_DIR / f"scene_{scene_id}_{job_id}_keyframe.png")
                 engine.extract_video_thumbnail(resolved_v_path, Path(kf_path), width=width, height=height)
                 keyframe_paths.append(kf_path)
                 job["keyframe_paths"] = keyframe_paths
 
-                anim_p = 30 + int((idx / total) * 35)
+                anim_p = 35 + int((idx / total) * 45)
                 job_manager.log_milestone(
                     job_id, "animation", f"Normalizing video clip {idx}/{total}...", anim_p, f"Scene {idx}: Conforming video ({dur}s, {width}x{height})"
                 )
@@ -133,8 +236,7 @@ def run_production_pipeline(
                 job["clip_paths"] = clip_paths
 
             elif scene_output_type == "slide":
-                # Static instructional slide scene for educational/course content
-                base_p = 30 + int(((idx - 0.5) / total) * 35)
+                base_p = 35 + int(((idx - 0.5) / total) * 45)
                 job_manager.log_milestone(
                     job_id, "keyframes", f"Composing instructional slide {idx}/{total}...", base_p, f"Scene {idx}: Instructional Slide -> {vis_prompt[:50]}..."
                 )
@@ -142,129 +244,83 @@ def run_production_pipeline(
                 slide_title = scene.get("title") or f"Concept #{scene_id}: {title[:30]}"
                 engine.generate_instructional_slide(
                     title=slide_title,
-                    content=vis_prompt or scene.get("narration", "") or title,
+                    content=scene.get("narration") or vis_prompt or title,
                     output_path=Path(kf_path),
                     resolution=resolution
                 )
                 keyframe_paths.append(kf_path)
                 job["keyframe_paths"] = keyframe_paths
 
-                anim_p = 30 + int((idx / total) * 35)
+                anim_p = 35 + int((idx / total) * 45)
                 if output_type == "slide":
-                    # Pure slide mode: do NOT generate video clips
                     job_manager.log_milestone(
-                        job_id, "animation", f"Formatted slide presentation {idx}/{total}...", anim_p, f"Scene {idx}: Static instructional slide card ready"
+                        job_id, "animation", f"Formatted slide presentation {idx}/{total}...", anim_p, f"Scene {idx}: Instructional slide card ready"
                     )
                 else:
-                    # Video mode containing a slide scene: render video clip for compositor
-                    job_manager.log_milestone(
-                        job_id, "animation", f"Rendering slide presentation {idx}/{total}...", anim_p, f"Scene {idx}: Static instructional slide ({dur}s)"
+                    if is_remotion:
+                        job_manager.log_milestone(
+                            job_id, "animation", f"Staging Remotion slide {idx}/{total}...", anim_p, f"Scene {idx}: Remotion motion slide ({dur}s)"
+                        )
+                        clip_paths.append("")
+                    else:
+                        job_manager.log_milestone(
+                            job_id, "animation", f"Rendering slide presentation {idx}/{total}...", anim_p, f"Scene {idx}: Instructional slide ({dur}s)"
+                        )
+                        clip_path = engine.generate_video_clip(
+                            kf_path, mot_prompt, scene_id, job_id=job_id, width=width, height=height,
+                            force_refresh=True, motion_graphics=scene_motion, duration_sec=dur
+                        )
+                        clip_paths.append(clip_path)
+                    job["clip_paths"] = clip_paths
+
+            else:
+                base_p = 35 + int(((idx - 0.5) / total) * 45)
+                job_manager.log_milestone(
+                    job_id, "keyframes", f"Synthesizing visual {idx}/{total}...", base_p, f"Scene {idx}: Visual Prompt -> {vis_prompt[:60]}..."
+                )
+                kf_path = vgs.adapter.generate_keyframe(
+                    prompt=vis_prompt,
+                    reference_media_path=ref_image_path,
+                    width=width,
+                    height=height,
+                    art_style=art_style,
+                    scene_id=scene_id,
+                    job_id=job_id,
+                    used_ids=used_stock_ids,
+                )
+                keyframe_paths.append(kf_path)
+                job["keyframe_paths"] = keyframe_paths
+
+                anim_p = 35 + int((idx / total) * 45)
+                job_manager.log_milestone(
+                    job_id, "animation", f"Preparing scene {idx}/{total} ({dur}s)...", anim_p, f"Scene {idx}: Motion -> {mot_prompt[:50]}..."
+                )
+                stock_clip_path = OUTPUT_DIR / f"scene_{scene_id}_{job_id}_clip.mp4"
+                stock_hit = None
+                if not ref_image_path:
+                    stock_hit = vgs.adapter.try_fetch_stock_broll_clip(
+                        prompt=vis_prompt,
+                        output_clip_path=stock_clip_path,
+                        duration_sec=dur,
+                        width=width,
+                        height=height,
+                        trim_with_ffmpeg=not is_remotion,
+                        used_ids=used_stock_ids,
                     )
+                if stock_hit:
+                    clip_path = stock_hit
+                elif is_remotion:
+                    # Remotion animates full-res keyframes natively without FFmpeg zoompan pre-encoding
+                    clip_path = ""
+                else:
                     clip_path = engine.generate_video_clip(
                         kf_path, mot_prompt, scene_id, job_id=job_id, width=width, height=height,
                         force_refresh=True, motion_graphics=scene_motion, duration_sec=dur
                     )
-                    clip_paths.append(clip_path)
-                    job["clip_paths"] = clip_paths
-
-            else:
-                base_p = 30 + int(((idx - 0.5) / total) * 35)
-                job_manager.log_milestone(
-                    job_id, "keyframes", f"Synthesizing keyframe {idx}/{total}...", base_p, f"Scene {idx}: Visual Prompt -> {vis_prompt[:60]}..."
-                )
-                if ref_image_path:
-                    # Multi-modal reference foundation
-                    vgs = VideoGenerationService()
-                    kf_path = vgs.adapter.generate_keyframe(
-                        prompt=vis_prompt,
-                        reference_media_path=ref_image_path,
-                        width=width,
-                        height=height,
-                        art_style=art_style,
-                        scene_id=scene_id,
-                        job_id=job_id
-                    )
-                else:
-                    full_prompt = f"{art_style}, {vis_prompt}" if art_style else vis_prompt
-                    kf_path = engine.generate_image_keyframe(
-                        full_prompt, scene_id, job_id=job_id, width=width, height=height, force_refresh=True
-                    )
-                keyframe_paths.append(kf_path)
-                job["keyframe_paths"] = keyframe_paths
-
-                anim_p = 30 + int((idx / total) * 35)
-                job_manager.log_milestone(
-                    job_id, "animation", f"Animating scene {idx}/{total}...", anim_p, f"Scene {idx}: Motion -> {mot_prompt[:50]}..."
-                )
-                clip_path = engine.generate_video_clip(
-                    kf_path, mot_prompt, scene_id, job_id=job_id, width=width, height=height,
-                    force_refresh=True, motion_graphics=scene_motion, duration_sec=dur
-                )
                 clip_paths.append(clip_path)
                 job["clip_paths"] = clip_paths
 
-        # MILESTONE 4: VOICEOVER / TTS
-        # Audio / Visual Separation & Empty Script Rule:
-        # If voiceover_script is explicitly passed:
-        #   - Empty / whitespace-only string: 100% Silent video! Skip voice generation entirely.
-        #   - Non-empty: Synthesize strictly from voiceover_script.
-        # If voiceover_script is None (backward compatibility):
-        #   - Use scene narration if present; otherwise fallback to topic / title for legacy tests.
-        is_silent_requested = (voiceover_script is not None and not voiceover_script.strip())
-        audio_file = None
-
-        if is_silent_requested:
-            narration_text = ""
-            burn_subtitles = False
-            job_manager.log_milestone(
-                job_id, "voiceover", "Silent mode active (Zero narration requested)", 80, "Zero voiceover narration synthesized per empty script rule"
-            )
-        else:
-            if voiceover_script is not None and voiceover_script.strip():
-                narration_text = voiceover_script.strip()
-            else:
-                scene_narr = " ".join([s.get("narration", "").strip() for s in scenes if s.get("narration", "").strip()])
-                narration_text = scene_narr or topic or title
-
-            if not narration_text or not narration_text.strip():
-                burn_subtitles = False
-                job_manager.log_milestone(
-                    job_id, "voiceover", "Silent mode active (No narration text)", 80, "No voiceover synthesized"
-                )
-            else:
-                audio_file = OUTPUT_DIR / f"audio_{job_id}.mp3"
-                job_manager.log_milestone(
-                    job_id, "voiceover", f"Synthesizing voiceover ({voice}, {speech_rate}x, {voice_provider})...", 75, f"Generating neural voice narration for '{title}'"
-                )
-                tts_ok = generate_voiceover_audio_sync(
-                    text=narration_text,
-                    voice=voice,
-                    speech_rate=speech_rate,
-                    output_path=audio_file,
-                    pitch=pitch,
-                    volume=volume,
-                    voice_provider=voice_provider,
-                    elevenlabs_api_key=elevenlabs_api_key,
-                    elevenlabs_voice_id=elevenlabs_voice_id,
-                    stability=stability,
-                    similarity_boost=similarity_boost,
-                )
-                if tts_ok and audio_file.exists() and audio_file.stat().st_size > 100:
-                    job["audio_paths"] = [str(audio_file)]
-                    job_manager.log_milestone(
-                        job_id,
-                        "voiceover",
-                        "Voiceover synthesized successfully",
-                        80,
-                        f"Generated voice audio: {audio_file.name} ({audio_file.stat().st_size / 1024:.1f} KB)",
-                    )
-                else:
-                    audio_file = None
-                    job_manager.log_milestone(
-                        job_id, "voiceover", "Audio generated (silent mode)", 80, "No TTS audio generated"
-                    )
-
-        # SRT SUBTITLE GENERATION
+        # SRT SUBTITLE GENERATION (uses real per-scene durations + WordBoundary timings)
         srt_file = OUTPUT_DIR / f"subtitles_{job_id}.srt"
         if is_silent_requested or not narration_text.strip():
             burn_subtitles = False
@@ -275,8 +331,8 @@ def run_production_pipeline(
                 {
                     "scene_id": sc.get("scene_id", i + 1),
                     "narration": sc.get("narration", ""),
-                    "visual_prompt": sc.get("visual_prompt", ""),
                     "duration_seconds": sc.get("duration_seconds", 4),
+                    "word_timings": sc.get("word_timings") or [],
                 }
                 for i, sc in enumerate(scenes)
             ]
@@ -285,7 +341,6 @@ def run_production_pipeline(
 
         # MILESTONE 5: COMPILATION & FINALIZATION
         if output_type == "slide":
-            # Pure slide mode: skip video/MP4 compilation
             job_manager.log_milestone(
                 job_id,
                 "compilation",
@@ -307,7 +362,7 @@ def run_production_pipeline(
             f"Executing multi-layer compositing (subtitles: {burn_subtitles}, avatar: {avatar_persona}, bgm: {background_music})",
         )
         output_filename = f"prod_{job_id}_{int(time.time())}.mp4"
-        audio_param = str(audio_file) if (audio_file is not None and audio_file.exists() and audio_file.stat().st_size > 100) else None
+        audio_param = str(audio_file) if (has_master_audio and audio_file.exists() and audio_file.stat().st_size > 100) else None
 
         avatar_img_path = None
         if avatar_persona == "custom_upload":
@@ -321,11 +376,15 @@ def run_production_pipeline(
             "scenes": [
                 {
                     "scene_id": sc.get("scene_id", i + 1),
+                    "title": sc.get("title", ""),
                     "keyframe_path": keyframe_paths[i] if i < len(keyframe_paths) else "",
+                    "clip_path": clip_paths[i] if i < len(clip_paths) else "",
                     "visual_prompt": sc.get("visual_prompt", ""),
                     "motion_prompt": sc.get("motion_prompt", ""),
-                    "narration": sc.get("narration", "") or sc.get("visual_prompt", ""),
+                    "narration": sc.get("narration", ""),
+                    "output_type": sc.get("output_type") or output_type,
                     "duration_seconds": sc.get("duration_seconds", 4),
+                    "word_timings": sc.get("word_timings") or [],
                 }
                 for i, sc in enumerate(scenes)
             ],

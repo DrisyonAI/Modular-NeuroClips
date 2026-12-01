@@ -12,12 +12,62 @@ import subprocess
 import urllib.request
 import urllib.parse
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from src.config import OUTPUT_DIR, ASSETS_DIR
 
 
-def generate_voiceover_audio_sync(
+def strip_speech_tags(text: str) -> str:
+    """Removes inline director tags for clean caption rendering."""
+    cleaned = re.sub(r"\[pause\s+[^\]]+\]", " ", text, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\[(emphasis|protip)\]", " ", cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def probe_audio_duration(audio_path: Path) -> float:
+    """Measures exact audio duration in seconds via ffprobe, returning 0.0 on failure."""
+    p = Path(audio_path)
+    if not p.is_file() or p.stat().st_size == 0:
+        return 0.0
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                str(p),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return max(0.0, float(res.stdout.strip()))
+    except Exception:
+        pass
+    return 0.0
+
+
+def _proportional_word_timings(text: str, total_duration: float) -> List[Dict[str, Any]]:
+    words = strip_speech_tags(text).split()
+    if not words or total_duration <= 0:
+        return []
+    total_chars = sum(max(1, len(w)) for w in words)
+    timings: List[Dict[str, Any]] = []
+    cursor = 0.0
+    for idx, word in enumerate(words):
+        share = total_duration * (max(1, len(word)) / total_chars)
+        end = total_duration if idx == len(words) - 1 else min(total_duration, cursor + share)
+        timings.append({
+            "text": word,
+            "start_sec": round(cursor, 3),
+            "end_sec": round(end, 3),
+        })
+        cursor = end
+    return timings
+
+
+def generate_voiceover_with_timings_sync(
     text: str,
     voice: str,
     speech_rate: float,
@@ -29,15 +79,14 @@ def generate_voiceover_audio_sync(
     elevenlabs_voice_id: Optional[str] = "21m00Tcm4TlvDq8ikWAM",
     stability: float = 0.75,
     similarity_boost: float = 0.75,
-) -> bool:
+) -> Dict[str, Any]:
     """
-    Generates voiceover narration supporting Edge-TTS with pitch/rate/volume prosody
-    and ElevenLabs multilingual neural synthesis with stability/similarity control.
-    Uses thread-isolated event loops to prevent event loop collision under ASGI/uvloop.
+    Synthesizes speech audio and captures word-level timestamps (`WordBoundary` via Edge-TTS
+    or proportional fallback) alongside ffprobe-measured duration.
     """
     clean_text = text.strip()
     if not clean_text:
-        return False
+        return {"ok": False, "path": None, "duration_sec": 0.0, "word_timings": []}
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -52,7 +101,6 @@ def generate_voiceover_audio_sync(
                 "Content-Type": "application/json",
                 "Accept": "audio/mpeg",
             }
-            # Clean director tags for ElevenLabs input
             raw_script = re.sub(r"\[pause\s+\w+\]", " ... ", clean_text, flags=re.IGNORECASE)
             raw_script = re.sub(r"\[emphasis\]", "", raw_script, flags=re.IGNORECASE)
             payload = {
@@ -74,13 +122,18 @@ def generate_voiceover_audio_sync(
             with urllib.request.urlopen(req, timeout=30) as resp:
                 audio_data = resp.read()
                 if audio_data and len(audio_data) > 500:
-                    with open(output_path, "wb") as f:
-                        f.write(audio_data)
-                    return True
+                    output_path.write_bytes(audio_data)
+                    dur = probe_audio_duration(output_path) or max(2.5, len(clean_text.split()) / 2.4)
+                    return {
+                        "ok": True,
+                        "path": str(output_path),
+                        "duration_sec": dur,
+                        "word_timings": _proportional_word_timings(clean_text, dur),
+                    }
         except Exception as e:
             print(f"[ElevenLabs Warning] Synthesis error ({e}). Falling back to Edge-TTS.")
 
-    # 2. Edge-TTS High-Definition Neural Voice with Prosody Pitch & Speed
+    # 2. Edge-TTS with WordBoundary extraction
     try:
         import edge_tts
 
@@ -89,13 +142,36 @@ def generate_voiceover_audio_sync(
         formatted_text = re.sub(r"\[emphasis\]", "", formatted_text, flags=re.IGNORECASE)
         formatted_text = re.sub(r"\[protip\]", "Pro tip: ", formatted_text, flags=re.IGNORECASE)
 
-        async def _save_tts():
-            communicate = edge_tts.Communicate(
-                formatted_text, voice, rate=rate_str, pitch=pitch, volume=volume
-            )
-            await communicate.save(str(output_path))
+        word_events: List[Dict[str, Any]] = []
 
-        _tts_err = {}
+        async def _save_tts():
+            try:
+                communicate = edge_tts.Communicate(
+                    formatted_text, voice, rate=rate_str, pitch=pitch, volume=volume, boundary="WordBoundary"
+                )
+            except TypeError:
+                communicate = edge_tts.Communicate(
+                    formatted_text, voice, rate=rate_str, pitch=pitch, volume=volume
+                )
+            audio_buf = bytearray()
+            async for chunk in communicate.stream():
+                ctype = chunk.get("type")
+                if ctype == "audio":
+                    audio_buf.extend(chunk.get("data", b""))
+                elif ctype == "WordBoundary":
+                    start_sec = float(chunk.get("offset", 0)) / 10_000_000.0
+                    dur_sec = float(chunk.get("duration", 0)) / 10_000_000.0
+                    wtext = str(chunk.get("text", "")).strip()
+                    if wtext:
+                        word_events.append({
+                            "text": wtext,
+                            "start_sec": round(start_sec, 3),
+                            "end_sec": round(start_sec + max(0.08, dur_sec), 3),
+                        })
+            if audio_buf:
+                output_path.write_bytes(bytes(audio_buf))
+
+        _tts_err: Dict[str, Exception] = {}
 
         def _tts_runner():
             try:
@@ -112,7 +188,15 @@ def generate_voiceover_audio_sync(
             raise _tts_err["err"]
 
         if output_path.exists() and output_path.stat().st_size > 500:
-            return True
+            dur = probe_audio_duration(output_path) or (
+                word_events[-1]["end_sec"] if word_events else max(2.5, len(clean_text.split()) / 2.4)
+            )
+            return {
+                "ok": True,
+                "path": str(output_path),
+                "duration_sec": dur,
+                "word_timings": word_events or _proportional_word_timings(clean_text, dur),
+            }
     except Exception as e:
         print(f"[TTS Error] Edge-TTS error ({e}). Trying local fallback.")
 
@@ -121,14 +205,78 @@ def generate_voiceover_audio_sync(
         import pyttsx3
 
         tts_engine = pyttsx3.init()
-        tts_engine.save_to_file(clean_text, str(output_path))
+        tts_engine.save_to_file(strip_speech_tags(clean_text), str(output_path))
         tts_engine.runAndWait()
         if output_path.exists() and output_path.stat().st_size > 100:
-            return True
+            dur = probe_audio_duration(output_path) or max(2.5, len(clean_text.split()) / 2.4)
+            return {
+                "ok": True,
+                "path": str(output_path),
+                "duration_sec": dur,
+                "word_timings": _proportional_word_timings(clean_text, dur),
+            }
     except Exception:
         pass
 
-    return False
+    return {"ok": False, "path": None, "duration_sec": 0.0, "word_timings": []}
+
+
+def concat_audio_files(audio_paths: List[Path], output_path: Path) -> bool:
+    """Concatenates per-scene audio tracks into a unified master narration track."""
+    valid = [Path(p) for p in audio_paths if p and Path(p).is_file() and Path(p).stat().st_size > 100]
+    if not valid:
+        return False
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if len(valid) == 1:
+        output_path.write_bytes(valid[0].read_bytes())
+        return True
+
+    list_file = output_path.parent / f"concat_aud_{output_path.stem}.txt"
+    list_file.write_text("\n".join(f"file '{p.resolve()}'" for p in valid), encoding="utf-8")
+    try:
+        res = subprocess.run(
+            [
+                "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_file),
+                "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100",
+                str(output_path),
+            ],
+            capture_output=True,
+            timeout=60,
+        )
+        return res.returncode == 0 and output_path.is_file() and output_path.stat().st_size > 100
+    finally:
+        list_file.unlink(missing_ok=True)
+
+
+def generate_voiceover_audio_sync(
+    text: str,
+    voice: str,
+    speech_rate: float,
+    output_path: Path,
+    pitch: str = "+0Hz",
+    volume: str = "+0%",
+    voice_provider: str = "edge_tts",
+    elevenlabs_api_key: Optional[str] = None,
+    elevenlabs_voice_id: Optional[str] = "21m00Tcm4TlvDq8ikWAM",
+    stability: float = 0.75,
+    similarity_boost: float = 0.75,
+) -> bool:
+    """Backward-compatible boolean wrapper around generate_voiceover_with_timings_sync."""
+    res = generate_voiceover_with_timings_sync(
+        text=text,
+        voice=voice,
+        speech_rate=speech_rate,
+        output_path=output_path,
+        pitch=pitch,
+        volume=volume,
+        voice_provider=voice_provider,
+        elevenlabs_api_key=elevenlabs_api_key,
+        elevenlabs_voice_id=elevenlabs_voice_id,
+        stability=stability,
+        similarity_boost=similarity_boost,
+    )
+    return bool(res.get("ok"))
 
 
 def convert_audio_format(input_path: Path, target_format: str, output_path: Path) -> bool:

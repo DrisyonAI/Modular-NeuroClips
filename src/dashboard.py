@@ -110,7 +110,7 @@ def execute_tracked_generation(
     language: str = "en-US",
     voice: str = "en-IN-NeerjaNeural",
     speech_rate: float = 1.0,
-    compiler_engine: str = "ffmpeg",
+    compiler_engine: str = "remotion",
     avatar_persona: str = "maya_fintech",
     avatar_layout: str = "pip_bottom_right",
     burn_subtitles: bool = True,
@@ -228,7 +228,7 @@ class GenerationRequest(BaseModel):
     language: str = "en-US"
     voice: str = "en-IN-NeerjaNeural"
     speech_rate: float = 1.0
-    compiler_engine: str = "ffmpeg"
+    compiler_engine: str = "remotion"
     avatar_persona: str = "maya_fintech"
     avatar_layout: str = "pip_bottom_right"
     burn_subtitles: bool = True
@@ -284,7 +284,7 @@ async def trigger_generation_api(req: GenerationRequest, background_tasks: Backg
         "avatar_onscreen_pct": req.avatar_onscreen_pct or 50,
         "est_runtime_min": req.est_runtime_min or 2.0,
         "speech_rate": req.speech_rate or 1.0,
-        "compiler_engine": req.compiler_engine or "ffmpeg",
+        "compiler_engine": req.compiler_engine or "remotion",
         "burn_subtitles": req.burn_subtitles,
         "auto_clean": req.auto_clean,
         "output_type": req.output_type or "video",
@@ -363,7 +363,7 @@ class FromStoryboardRequest(BaseModel):
     language: str = "en-US"
     voice: str = "en-IN-NeerjaNeural"
     speech_rate: float = 1.0
-    compiler_engine: str = "ffmpeg"
+    compiler_engine: str = "remotion"
     avatar_persona: str = "maya_fintech"
     avatar_layout: str = "pip_bottom_right"
     burn_subtitles: bool = True

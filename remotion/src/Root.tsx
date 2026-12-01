@@ -1,6 +1,6 @@
 import React from "react";
 import { Composition } from "remotion";
-import { MainVideo, MainVideoProps } from "./MainVideo";
+import { MainVideo, MainVideoProps, getTitleFrames } from "./MainVideo";
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -14,21 +14,24 @@ export const RemotionRoot: React.FC = () => {
         height={720}
         calculateMetadata={({ props }: { props: MainVideoProps }) => {
           const fps = 30;
+          const w = props.width || 1280;
+          const h = props.height || 720;
+          const titleFrames = getTitleFrames(w, h);
           const sceneFrames = (props.scenes || []).reduce(
             (sum, sc) => sum + Math.max(30, Math.round((sc.duration_seconds || 4) * fps)),
             0
           );
           return {
-            durationInFrames: Math.max(90, 60 + sceneFrames),
-            width: props.width || 1280,
-            height: props.height || 720,
+            durationInFrames: Math.max(90, titleFrames + sceneFrames),
+            width: w,
+            height: h,
           };
         }}
         defaultProps={{
           title: "Modular-NeuroClips Production",
           artStylePreset: "Cinematic 35mm",
           scenes: [],
-          audioPath: ""
+          audioPath: "",
         }}
       />
     </>

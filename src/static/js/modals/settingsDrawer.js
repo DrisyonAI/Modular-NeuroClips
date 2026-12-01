@@ -62,7 +62,7 @@ export function initSettingsAndOpsDrawers() {
         if ($('scorm-cloud-app-id')) $('scorm-cloud-app-id').value = settings.scormAppId || '';
         if ($('scorm-cloud-secret-key')) $('scorm-cloud-secret-key').value = settings.scormSecretKey || '';
         if ($('default-compiler-select') && $('engine-select')) {
-            $('default-compiler-select').value = $('engine-select').value || 'ffmpeg';
+            $('default-compiler-select').value = $('engine-select').value || 'remotion';
         }
     };
 
@@ -75,7 +75,7 @@ export function initSettingsAndOpsDrawers() {
     $('btn-cancel-settings')?.addEventListener('click', closeSettings);
 
     $('btn-save-settings')?.addEventListener('click', () => {
-        const compiler = $('default-compiler-select')?.value || 'ffmpeg';
+        const compiler = $('default-compiler-select')?.value || 'remotion';
         saveStudioSettings({
             elevenlabsKey: $('elevenlabs-api-key')?.value.trim() || '',
             elevenlabsVoiceId: $('elevenlabs-voice-id')?.value.trim() || '21m00Tcm4TlvDq8ikWAM',

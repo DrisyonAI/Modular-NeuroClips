@@ -1,3 +1,4 @@
+import os
 import gc
 import time
 import subprocess
@@ -7,6 +8,41 @@ import random
 from pathlib import Path
 from typing import Optional
 from src.config import OUTPUT_DIR, DEVICE, T2I_MODEL, I2V_MODEL, get_resolution_dimensions
+
+LOCAL_DIFFUSION_ENABLED = os.getenv("LOCAL_DIFFUSION_ENABLED", "false").lower() in ("1", "true", "yes")
+
+
+def _load_ttf_font(size: int, bold: bool = False):
+    """Loads a crisp TrueType font across Linux containers and macOS, falling back cleanly."""
+    if not PIL_AVAILABLE:
+        return None
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+        ]
+    )
+    for fp in candidates:
+        if Path(fp).is_file():
+            try:
+                return ImageFont.truetype(fp, size)
+            except Exception:
+                pass
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _align_to_8(val: int, minimum: int = 256) -> int:
+    return max(minimum, (int(val) // 8) * 8)
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -86,8 +122,10 @@ class MediaGenerationEngine:
         if not force_refresh and image_path.exists() and image_path.stat().st_size > 1000:
             return str(image_path)
 
-        # 1. Try local Stable Diffusion GPU
-        if DIFFUSERS_AVAILABLE and TORCH_AVAILABLE and torch.cuda.is_available():
+        # 1. Try local Stable Diffusion GPU (opt-in via LOCAL_DIFFUSION_ENABLED=true)
+        if LOCAL_DIFFUSION_ENABLED and DIFFUSERS_AVAILABLE and TORCH_AVAILABLE and torch.cuda.is_available():
+            gen_w = _align_to_8(min(width, 1024))
+            gen_h = _align_to_8(min(height, 1024))
             for attempt in range(1, max_retries + 1):
                 pipe = None
                 try:
@@ -103,15 +141,15 @@ class MediaGenerationEngine:
 
                     image = pipe(
                         prompt=prompt,
-                        width=min(width, 768),
-                        height=min(height, 512),
+                        width=gen_w,
+                        height=gen_h,
                         num_inference_steps=20,
                         guidance_scale=6.5
                     ).images[0]
-                    
+
                     if width != image.width or height != image.height:
                         image = image.resize((width, height), Image.Resampling.LANCZOS)
-                        
+
                     image.save(image_path)
                     return str(image_path)
                 except Exception as e:
@@ -127,12 +165,11 @@ class MediaGenerationEngine:
         if self._fetch_cloud_ai_image(prompt, image_path, width=width, height=height):
             return str(image_path)
 
-        # 3. Procedural Fallback Card
+        # 3. Clean Obsidian Backdrop Fallback (no raw prompt debug box)
         self._create_placeholder_image(
             prompt=prompt,
             output_path=image_path,
             resolution=f"{width}x{height}",
-            title=f"MODULAR-NEUROCLIPS | SCENE #{scene_id} ({width}x{height})"
         )
         return str(image_path)
 
@@ -143,7 +180,7 @@ class MediaGenerationEngine:
         resolution: str = "16:9_hd",
         title: Optional[str] = None
     ) -> bool:
-        """Generates a styled visual placeholder card when neural synthesis is unavailable."""
+        """Generates a clean obsidian visual card with TrueType typography when cloud synthesis is unavailable."""
         width, height = get_resolution_dimensions(resolution)
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,25 +189,34 @@ class MediaGenerationEngine:
             return False
 
         try:
-            img = Image.new("RGB", (width, height), color=(15, 23, 42))
+            img = Image.new("RGB", (width, height), color=(9, 13, 22))
             draw = ImageDraw.Draw(img)
 
             for y in range(height):
-                r = int(15 + (y / height) * 20)
-                g = int(23 + (y / height) * 45)
-                b = int(42 + (y / height) * 90)
+                t = y / max(1, height)
+                r = int(9 + t * 14)
+                g = int(13 + t * 24)
+                b = int(22 + t * 48)
                 draw.line([(0, y), (width, y)], fill=(r, g, b))
 
-            draw.rectangle([(20, 20), (width - 20, height - 20)], outline=(56, 189, 248), width=2)
-            draw.rectangle([(30, 30), (width - 30, 70)], fill=(2, 132, 199))
-            card_title = title or f"MODULAR-NEUROCLIPS ({width}x{height})"
-            draw.text((40, 42), card_title, fill=(255, 255, 255))
+            # Subtle modern geometric grid lines instead of raw debug boxes
+            pad = max(32, int(min(width, height) * 0.06))
+            accent_w = max(4, int(width * 0.004))
+            draw.rectangle([(pad, pad), (pad + accent_w, pad + int(height * 0.18))], fill=(56, 189, 248))
 
-            words = prompt.split()
+            font_title = _load_ttf_font(max(24, int(height * 0.048)), bold=True)
+            font_body = _load_ttf_font(max(16, int(height * 0.028)), bold=False)
+
+            headline = (title or prompt or "Visual Scene").strip()
+            if len(headline) > 72:
+                headline = headline[:69] + "..."
+            draw.text((pad + accent_w + 18, pad + 6), headline, fill=(248, 250, 252), font=font_title)
+
+            words = prompt.strip().split()
             lines = []
             cur_line = []
-            max_chars = max(30, width // 22)
-            for w in words:
+            max_chars = max(28, int(width / 22))
+            for w in words[:40]:
                 if len(" ".join(cur_line + [w])) > max_chars:
                     lines.append(" ".join(cur_line))
                     cur_line = [w]
@@ -179,10 +225,10 @@ class MediaGenerationEngine:
             if cur_line:
                 lines.append(" ".join(cur_line))
 
-            y_offset = 95
-            for line in lines[:8]:
-                draw.text((40, y_offset), line, fill=(226, 232, 240))
-                y_offset += 26
+            y_offset = pad + int(height * 0.11)
+            for line in lines[:4]:
+                draw.text((pad + accent_w + 18, y_offset), line, fill=(148, 163, 184), font=font_body)
+                y_offset += max(26, int(height * 0.045))
 
             img.save(output_path)
             return output_path.exists() and output_path.stat().st_size > 500
@@ -208,8 +254,10 @@ class MediaGenerationEngine:
 
         width, height = get_resolution_dimensions(resolution)
 
-        # 1. Try local Stable Diffusion GPU
-        if DIFFUSERS_AVAILABLE and TORCH_AVAILABLE and torch.cuda.is_available():
+        # 1. Try local Stable Diffusion GPU (opt-in via LOCAL_DIFFUSION_ENABLED=true)
+        if LOCAL_DIFFUSION_ENABLED and DIFFUSERS_AVAILABLE and TORCH_AVAILABLE and torch.cuda.is_available():
+            gen_w = _align_to_8(min(width, 1024))
+            gen_h = _align_to_8(min(height, 1024))
             pipe = None
             try:
                 VRAMGuard.cleanup()
@@ -224,8 +272,8 @@ class MediaGenerationEngine:
 
                 image = pipe(
                     prompt=prompt,
-                    width=min(width, 768),
-                    height=min(height, 512),
+                    width=gen_w,
+                    height=gen_h,
                     num_inference_steps=20,
                     guidance_scale=6.5
                 ).images[0]
@@ -291,44 +339,48 @@ class MediaGenerationEngine:
             draw.line([(pad + 2, pad + header_h), (width - pad - 2, pad + header_h)], fill=(56, 189, 248), width=2)
 
             # Category pill tag
-            pill_text = (badge_text or subtitle or "INSTRUCTIONAL SLIDE  |  CORE CONCEPT").upper()
-            draw.text((pad + 16, pad + 10), pill_text, fill=(56, 189, 248))
+            font_tag = _load_ttf_font(max(13, int(height * 0.022)), bold=True)
+            font_title = _load_ttf_font(max(22, int(height * 0.042)), bold=True)
+            font_body = _load_ttf_font(max(16, int(height * 0.028)), bold=False)
+            font_footer = _load_ttf_font(max(12, int(height * 0.018)), bold=False)
+
+            pill_text = (badge_text or subtitle or "KEY CONCEPT").upper()
+            draw.text((pad + 20, pad + 10), pill_text, fill=(56, 189, 248), font=font_tag)
 
             # Slide Title
-            clean_title = (title or "Instructional Module").upper()
-            if len(clean_title) > 60:
-                clean_title = clean_title[:57] + "..."
-            draw.text((pad + 16, pad + 28), clean_title, fill=(255, 255, 255))
+            clean_title = (title or "Instructional Slide")
+            if len(clean_title) > 56:
+                clean_title = clean_title[:53] + "..."
+            draw.text((pad + 20, pad + 32), clean_title, fill=(255, 255, 255), font=font_title)
 
             # Content Bullet Points
             raw_lines = [c.strip() for c in content.replace("\r", "").split("\n") if c.strip()]
             if not raw_lines or len(raw_lines) == 1:
                 sentences = [s.strip() for s in content.replace(". ", ".\n").split("\n") if s.strip()]
-                raw_lines = sentences[:6] if sentences else ["Key Concept Analysis"]
+                raw_lines = sentences[:6] if sentences else ["Key Concept Overview"]
 
-            y_pos = pad + header_h + max(24, int(height * 0.05))
-            line_height = max(26, int(height * 0.07))
-            max_chars = max(35, int(width / 16))
+            y_pos = pad + header_h + max(28, int(height * 0.055))
+            line_height = max(30, int(height * 0.075))
+            max_chars = max(30, int(width / 21))
 
             for item in raw_lines[:6]:
-                # Draw bullet marker
-                draw.rectangle([(pad + 20, y_pos + 4), (pad + 28, y_pos + 12)], fill=(14, 165, 233))
+                draw.rectangle([(pad + 22, y_pos + 8), (pad + 30, y_pos + 16)], fill=(56, 189, 248))
                 words = item.split()
                 line_acc = []
                 for w in words:
                     if len(" ".join(line_acc + [w])) > max_chars:
-                        draw.text((pad + 40, y_pos), " ".join(line_acc), fill=(241, 245, 249))
+                        draw.text((pad + 44, y_pos), " ".join(line_acc), fill=(241, 245, 249), font=font_body)
                         y_pos += int(line_height * 0.85)
                         line_acc = [w]
                     else:
                         line_acc.append(w)
                 if line_acc:
-                    draw.text((pad + 40, y_pos), " ".join(line_acc), fill=(241, 245, 249))
+                    draw.text((pad + 44, y_pos), " ".join(line_acc), fill=(241, 245, 249), font=font_body)
                     y_pos += line_height
 
             # Bottom status banner
-            draw.line([(pad, height - pad - 28), (width - pad, height - pad - 28)], fill=(30, 41, 59), width=1)
-            draw.text((pad + 16, height - pad - 22), "MODULAR-NEUROCLIPS ACADEMY", fill=(100, 116, 139))
+            draw.line([(pad, height - pad - 30), (width - pad, height - pad - 30)], fill=(30, 41, 59), width=1)
+            draw.text((pad + 20, height - pad - 24), "MODULAR-NEUROCLIPS STUDIO", fill=(100, 116, 139), font=font_footer)
 
             img.save(output_path)
             return output_path.exists() and output_path.stat().st_size > 500
@@ -457,7 +509,9 @@ class MediaGenerationEngine:
         if not force_refresh and clip_path.exists() and clip_path.stat().st_size > 1000:
             return str(clip_path)
 
-        dur_str = str(max(1.0, float(duration_sec)))
+        dur_val = max(1.0, float(duration_sec))
+        dur_str = f"{dur_val:.2f}"
+        total_frames = max(30, int(round(dur_val * 30)))
 
         if not motion_graphics:
             try:
@@ -466,10 +520,10 @@ class MediaGenerationEngine:
                     "-loop", "1",
                     "-i", str(image_path),
                     "-t", dur_str,
-                    "-vf", f"scale={width}:{height}",
+                    "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,format=yuv420p",
                     "-c:v", "libx264",
                     "-pix_fmt", "yuv420p",
-                    "-preset", "ultrafast",
+                    "-preset", "fast",
                     str(clip_path)
                 ]
                 subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -477,7 +531,7 @@ class MediaGenerationEngine:
             except Exception:
                 pass
 
-        if DIFFUSERS_AVAILABLE and TORCH_AVAILABLE and torch.cuda.is_available():
+        if LOCAL_DIFFUSION_ENABLED and DIFFUSERS_AVAILABLE and TORCH_AVAILABLE and torch.cuda.is_available():
             for attempt in range(1, max_retries + 1):
                 pipe = None
                 try:
@@ -511,39 +565,43 @@ class MediaGenerationEngine:
                         del pipe
                     VRAMGuard.cleanup()
 
+        # Alternate subtle zoom/pan direction per scene so clips don't look identical
+        zoom_variants = [
+            f"zoompan=z='min(zoom+0.0008,1.14)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={width}x{height}:fps=30",
+            f"zoompan=z='if(lte(zoom,1.0),1.12,max(1.001,zoom-0.0007))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={width}x{height}:fps=30",
+            f"zoompan=z='1.10':x='(iw-iw/zoom)*(on/{total_frames})':y='ih/2-(ih/zoom/2)':d={total_frames}:s={width}x{height}:fps=30",
+        ]
+        vf_expr = zoom_variants[int(scene_id) % len(zoom_variants)]
+
         try:
             cmd = [
                 "ffmpeg", "-y",
                 "-loop", "1",
                 "-i", str(image_path),
-                "-vf", f"zoompan=z='min(zoom+0.0012,1.20)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=100:s={width}x{height}",
-                "-t", "4",
+                "-vf", vf_expr,
+                "-t", dur_str,
                 "-c:v", "libx264",
                 "-pix_fmt", "yuv420p",
-                "-preset", "ultrafast",
+                "-preset", "fast",
                 str(clip_path)
             ]
             subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             return str(clip_path)
         except Exception:
-            try:
-                cmd = [
-                    "ffmpeg", "-y",
-                    "-loop", "1",
-                    "-i", str(image_path),
-                    "-t", "4",
-                    "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p",
-                    str(clip_path)
-                ]
-                subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                return str(clip_path)
-            except Exception as e2:
-                print(f"[Render Error] All video encoding methods failed for {image_path}: {e2}")
-                # Ensure the path exists so downstream steps can proceed with warning
-                if not clip_path.exists():
-                    clip_path.touch()
-                return str(clip_path)
+            cmd = [
+                "ffmpeg", "-y",
+                "-loop", "1",
+                "-i", str(image_path),
+                "-t", dur_str,
+                "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=30",
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                str(clip_path)
+            ]
+            subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if not clip_path.is_file() or clip_path.stat().st_size < 1024:
+                raise RuntimeError(f"Failed to encode valid video clip for scene {scene_id}")
+            return str(clip_path)
 
     def extract_video_thumbnail(self, video_path: str, thumbnail_path: Path, width: int = 1280, height: int = 720) -> str:
         """Extracts a frame from an existing video to serve as keyframe preview."""
