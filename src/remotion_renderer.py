@@ -15,6 +15,11 @@ def is_remotion_available() -> bool:
         return False
     return shutil.which("npx") is not None or shutil.which("node") is not None
 
+
+def is_remotion_bundle_ready() -> bool:
+    """Checks whether a pre-built Remotion bundle exists under remotion/build/."""
+    return (REMOTION_DIR / "build" / "index.html").is_file()
+
 def render_with_remotion(
     title: str,
     art_style_preset: str,
@@ -39,7 +44,10 @@ def render_with_remotion(
     """
     final_output_path = OUTPUT_DIR / output_filename
     job_slug = Path(output_filename).stem
-    stage_dir = REMOTION_DIR / "public" / "renders" / job_slug
+    use_prebundle = is_remotion_bundle_ready()
+    entry_target = "build" if use_prebundle else "src/index.ts"
+    stage_base = (REMOTION_DIR / "build" / "public") if use_prebundle else (REMOTION_DIR / "public")
+    stage_dir = stage_base / "renders" / job_slug
     stage_dir.mkdir(parents=True, exist_ok=True)
 
     staged_scenes = []
@@ -118,7 +126,7 @@ def render_with_remotion(
 
     cmd = [
         "npx", "remotion", "render",
-        "src/index.ts",
+        entry_target,
         "MainVideo",
         str(final_output_path.resolve()),
         f"--props={props_file.resolve()}",

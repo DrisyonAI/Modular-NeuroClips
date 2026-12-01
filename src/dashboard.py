@@ -28,6 +28,7 @@ from src.config import (
 from src.orchestrator import ScriptOrchestrator, VideoScript, VideoScene
 from src.pipeline import MediaGenerationEngine, VRAMGuard
 from src.compiler import compile_final_video, generate_srt_subtitles
+from src.remotion_renderer import is_remotion_available, is_remotion_bundle_ready
 from src.quiz_engine import QuizEngine
 from src.scorm_packager import SCORMPackager, SCORMPackageRequest, SCORMModuleModel, SCORMLessonModel
 from src.scorm_upload import install_scorm_upload
@@ -2086,7 +2087,20 @@ async def sse_metrics():
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "gpu_available": GPU_AVAILABLE, "timestamp": time.time()}
+    disk_free_mb = None
+    try:
+        disk_free_mb = round(shutil.disk_usage(OUTPUT_DIR).free / (1024 ** 2), 1)
+    except Exception:
+        pass
+    return {
+        "status": "ok",
+        "gpu_available": GPU_AVAILABLE,
+        "ffmpeg_ready": bool(shutil.which("ffmpeg")),
+        "remotion_available": is_remotion_available(),
+        "remotion_bundle_ready": is_remotion_bundle_ready(),
+        "disk_free_mb": disk_free_mb,
+        "timestamp": time.time(),
+    }
 
 
 # -------------------------------------------------------------

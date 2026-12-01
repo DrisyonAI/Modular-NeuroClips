@@ -12,6 +12,7 @@ venv/
 .pytest_cache/
 node_modules/
 remotion/node_modules/
+remotion/build/
 
 # Runtime data is mounted as volumes.
 render_output/

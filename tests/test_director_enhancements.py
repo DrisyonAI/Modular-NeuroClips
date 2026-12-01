@@ -251,3 +251,17 @@ def test_director_scene_decisions_and_anime_personas():
     assert out[2]["mascot_layout"] == "pip_corner"
     assert out[3]["mascot_emotion"] == "pointing"
 
+
+def test_render_qa_gate_rejects_broken_outputs(tmp_path):
+    """Verify post-render ffprobe QA gate catches empty/corrupt outputs cleanly."""
+    from src.services.render_qa import verify_rendered_video
+
+    missing = tmp_path / "missing.mp4"
+    with pytest.raises(RuntimeError, match="missing or too small"):
+        verify_rendered_video(missing)
+
+    tiny = tmp_path / "tiny.mp4"
+    tiny.write_bytes(b"0000")
+    with pytest.raises(RuntimeError, match="missing or too small"):
+        verify_rendered_video(tiny)
+
