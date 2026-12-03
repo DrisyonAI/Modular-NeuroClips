@@ -2,12 +2,20 @@
 Unit tests for the n8n alert dispatch service.
 """
 from unittest.mock import patch, MagicMock
+import pytest
 import requests
+import src.services.alert_dispatcher as ad
 from src.services.alert_dispatcher import (
     dispatch_security_alert,
     dispatch_threat_detection,
     dispatch_pipeline_failure,
 )
+
+
+@pytest.fixture(autouse=True)
+def _force_alerts_enabled(monkeypatch):
+    """Ensure local .env N8N_ALERTS_ENABLED=false does not alter deterministic unit tests."""
+    monkeypatch.setattr(ad, "N8N_ALERTS_ENABLED", True)
 
 
 def test_dispatch_security_alert_success():

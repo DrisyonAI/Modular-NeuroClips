@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Verify Multi-Agent Contracts & Quiz Engine
+    name: Verify API Contracts, Remotion Bundle & Quiz Engine
     runs-on: ubuntu-latest
     env:
       PYTHONPATH: .
@@ -24,21 +24,47 @@ jobs:
           cache: "pip"
           cache-dependency-path: requirements-core.txt
 
-      # The voice cloner and the audio pipeline shell out to ffmpeg, which is not
-      # present on ubuntu-latest. Without this the suite reaches the voice-cloning
-      # test and dies with:
-      #   FileNotFoundError: [Errno 2] No such file or directory: 'ffmpeg'
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: remotion/package-lock.json
+
       - name: Install ffmpeg
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version | head -1
 
-      - name: Install Dependencies
+      - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-core.txt pytest
 
+      - name: Verify Remotion Bundle & Frontend Syntax
+        run: |
+          cd remotion
+          npm ci --omit=dev
+          npx remotion bundle src/index.ts --out-dir /tmp/remotion-ci-bundle
+          cd ..
+          rm -rf /tmp/remotion-ci-bundle
+
+      - name: Verify API Auth Guard Defaults (Fail-Closed & API Key)
+        run: |
+          python -c "
+          import os
+          os.environ['NEUROCLIPS_AUTH_DISABLED'] = '0'
+          os.environ['NEUROCLIPS_API_KEY'] = 'nc_ci_test_key_1234567890'
+          from fastapi.testclient import TestClient
+          from src.dashboard import app
+          c = TestClient(app)
+          assert c.get('/health').status_code == 200
+          assert c.get('/api/v1/jobs/active').status_code == 401
+          assert c.get('/api/v1/jobs/active', headers={'X-API-Key': 'wrong'}).status_code == 401
+          assert c.get('/api/v1/jobs/active', headers={'X-API-Key': 'nc_ci_test_key_1234567890'}).status_code == 200
+          print('API Auth Guard verified (401 fail-closed + X-API-Key accepted).')
+          "
 
       - name: Test Contract Imports & Agent Instantiation
         run: |
@@ -55,7 +81,7 @@ jobs:
 
       - name: Run Quality & Multi-Studio Workflow Suite
         run: |
-          python test_quality_workflows.py
+          NEUROCLIPS_AUTH_DISABLED=1 python test_quality_workflows.py
 
       - name: Run pytest suite
         run: |

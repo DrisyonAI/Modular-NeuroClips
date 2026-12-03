@@ -38,6 +38,7 @@ quiz_engine = QuizEngine()
 app = FastAPI(title="Modular-NeuroClips Studio & VPS Control Plane", version="2.6.0")
 
 # Session auth gate. Registered first so it covers every route and static mount.
+from src.services.auth import auth_mode
 from src.services.auth_routes import install_auth
 install_auth(app)
 
@@ -2094,6 +2095,7 @@ async def health_check():
         pass
     return {
         "status": "ok",
+        "auth_mode": auth_mode(),
         "gpu_available": GPU_AVAILABLE,
         "ffmpeg_ready": bool(shutil.which("ffmpeg")),
         "remotion_available": is_remotion_available(),

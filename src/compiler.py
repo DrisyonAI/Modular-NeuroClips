@@ -478,8 +478,9 @@ def compile_final_video(
         try:
             print("[*] Compiling multi-layer video via Remotion React Engine...")
             active_theme = remotion_metadata.get("theme_preset", "digital_grid")
+            has_spoken_audio = bool(audio_path and Path(audio_path).exists() and Path(audio_path).stat().st_size > 100)
             bgm_for_remotion = str(bgm_path) if bgm_path else (str(ensure_ambient_bgm_track(active_theme)) if background_music else None)
-            sfx_for_remotion = str(ensure_transition_sfx_track() or "") or None
+            sfx_for_remotion = (str(ensure_transition_sfx_track() or "") or None) if (has_spoken_audio or background_music) else None
             return render_with_remotion(
                 title=remotion_metadata.get("title", "Production"),
                 art_style_preset=remotion_metadata.get("art_style_preset", "Cinematic"),

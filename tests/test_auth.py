@@ -101,3 +101,36 @@ def test_login_throttled_after_repeated_failures(client):
 ])
 def test_safe_redirect_target(target, expected):
     assert auth.safe_redirect_target(target) == expected
+
+
+def test_default_env_fails_closed(monkeypatch):
+    monkeypatch.delenv("NEUROCLIPS_AUTH_DISABLED", raising=False)
+    monkeypatch.delenv("NEUROCLIPS_ADMIN_PASSWORD_HASH", raising=False)
+    monkeypatch.delenv("NEUROCLIPS_SESSION_SECRET", raising=False)
+    monkeypatch.delenv("NEUROCLIPS_API_KEY", raising=False)
+
+    assert not auth.auth_disabled()
+    assert auth.auth_mode() == "unconfigured_fail_closed"
+
+    app = FastAPI()
+    install_auth(app)
+
+    @app.get("/api/v1/protected")
+    async def protected():
+        return {"ok": True}
+
+    c = TestClient(app)
+    assert c.get("/api/v1/protected").status_code == 401
+
+
+def test_api_key_guard_headers(client, monkeypatch):
+    token = "nc_test_super_secret_token_value_12345"
+    monkeypatch.setenv("NEUROCLIPS_API_KEY", token)
+
+    assert client.get("/api/v1/secret", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert client.get("/api/v1/secret", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+    assert client.get("/api/v1/secret", headers={"X-API-Key": token}).status_code == 200
+    assert client.get("/api/v1/secret", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    me = client.get("/api/v1/auth/me", headers={"X-API-Key": token}).json()
+    assert me == {"user": "api-key", "auth_mode": "configured"}

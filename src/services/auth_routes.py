@@ -13,7 +13,10 @@ from src.services.auth import (
     SESSION_COOKIE,
     auth_configured,
     auth_disabled,
+    auth_mode,
+    check_api_key,
     check_credentials,
+    extract_api_key,
     is_public_path,
     issue_session,
     login_throttle,
@@ -61,6 +64,8 @@ def install_auth(app: FastAPI) -> None:
         path = request.url.path
         if auth_disabled() or is_public_path(path):
             return await call_next(request)
+        if check_api_key(extract_api_key(request.headers)):
+            return await call_next(request)
         if read_session(request.cookies.get(SESSION_COOKIE)):
             return await call_next(request)
         if _wants_json(path):
@@ -97,5 +102,10 @@ def install_auth(app: FastAPI) -> None:
 
     @app.get("/api/v1/auth/me")
     async def auth_me(request: Request):
-        user = "local-dev" if auth_disabled() else read_session(request.cookies.get(SESSION_COOKIE))
-        return {"user": user}
+        if auth_disabled():
+            user = "local-dev"
+        elif check_api_key(extract_api_key(request.headers)):
+            user = "api-key"
+        else:
+            user = read_session(request.cookies.get(SESSION_COOKIE))
+        return {"user": user, "auth_mode": auth_mode()}

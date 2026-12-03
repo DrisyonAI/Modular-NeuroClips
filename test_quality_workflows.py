@@ -22,34 +22,29 @@ PROJECT_ROOT = Path(__file__).parent.resolve()
 sys.path.insert(0, str(PROJECT_ROOT))
 
 def test_role_division_ui():
-    """Test 1: Check that dashboard.py has all 4 role tabs clearly partitioned."""
+    """Test 1: Check simplified 4-workspace Studio templates and modular UI anchors."""
     print("\n--- [TEST 1] Role-Based Architecture & Studio Division ---")
     dashboard_path = PROJECT_ROOT / "src" / "dashboard.py"
     assert dashboard_path.exists(), "src/dashboard.py not found"
-    template_path = PROJECT_ROOT / "src" / "templates" / "dashboard.html"
-    content = template_path.read_text(encoding="utf-8") if template_path.exists() else dashboard_path.read_text(encoding="utf-8")
-    
-    # Check 4 Role Tabs
-    assert 'id="mode-btn-video"' in content, "Missing Director Studio tab button"
-    assert 'id="mode-btn-voice"' in content, "Missing Voice Director tab button"
-    assert 'id="mode-btn-image"' in content, "Missing Image Director tab button"
-    assert 'id="mode-btn-scorm"' in content, "Missing SCORM Generator tab button"
-    
-    # Check 4 Dedicated Workspace Sections
-    assert 'id="mode-video-section"' in content, "Missing Director Studio section"
-    assert 'id="mode-voice-section"' in content, "Missing Voice Director section"
-    assert 'id="mode-image-section"' in content, "Missing Image Director section"
-    assert 'id="mode-scorm-section"' in content, "Missing SCORM Generator section"
-    
-    # Check Role-Specific UI features
-    assert 'image-lab-prompt' in content, "Missing Image Director prompt input"
-    assert 'image-lab-style' in content, "Missing Image Director art style dropdown"
-    assert 'image-lab-persona' in content, "Missing Image Director persona selection"
-    assert 'synthesizeImageKeyframe' in content, "Missing Image Director keyframe synthesis function"
-    assert 'sendKeyframeToDirector' in content, "Missing Image Director storyboard handoff function"
-    assert 'voice-lab-prompt' in content, "Missing Voice Director prosody input"
-    assert 'scorm-direct-upload' in content, "Missing SCORM direct external video upload input"
-    print("  [PASS] All 4 agent roles and their assigned features are properly divided and present.")
+    templates_dir = PROJECT_ROOT / "src" / "templates"
+    content = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted(templates_dir.rglob("*.html"))
+    )
+
+    # Check simplified 4 workspace tabs
+    for tab_id in ("mode-btn-create", "mode-btn-batch", "mode-btn-scorm", "mode-btn-library"):
+        assert f'id="{tab_id}"' in content, f"Missing Studio workspace tab: {tab_id}"
+
+    # Check dedicated workspace sections
+    for sec_id in ("mode-create-section", "mode-batch-section", "mode-scorm-section", "mode-library-section"):
+        assert f'id="{sec_id}"' in content, f"Missing Studio workspace section: {sec_id}"
+
+    # Check core Studio / Batch & Voice Lab / SCORM upload controls
+    assert 'id="topic-input"' in content or 'id="gen-btn"' in content, "Missing Create Studio controls"
+    assert 'id="voice-lab-prompt"' in content, "Missing Voice Lab prosody input"
+    assert 'id="scorm-direct-upload"' in content, "Missing SCORM direct external video upload input"
+    print("  [PASS] All simplified Studio workspaces and module partials validated.")
 
 def test_external_video_scorm_builder():
     """Test 2: Test external video upload & SCORM packaging with metadata inputs."""

@@ -8,6 +8,7 @@ Environment:
   NEUROCLIPS_ADMIN_PASSWORD_HASH  output of `python -m src.services.auth hash`
   NEUROCLIPS_SESSION_SECRET       random string, >= 32 chars
   NEUROCLIPS_SESSION_TTL_HOURS    session lifetime (default 12)
+  NEUROCLIPS_API_KEY              optional static API key for X-API-Key / Bearer callers
   NEUROCLIPS_AUTH_DISABLED        "1" to bypass auth (local dev / tests only)
 
 Fails closed: if the hash or secret is missing, no login can succeed.
@@ -22,7 +23,7 @@ import secrets
 import sys
 import threading
 import time
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 SESSION_COOKIE = "nc_session"
 PBKDF2_ITERATIONS = 310_000
@@ -59,8 +60,43 @@ def _session_ttl_seconds() -> int:
         return 12 * 3600
 
 
+def _api_key() -> str:
+    return os.getenv("NEUROCLIPS_API_KEY", "").strip()
+
+
+def check_api_key(provided: Optional[str]) -> bool:
+    """Constant-time check against configured NEUROCLIPS_API_KEY."""
+    expected = _api_key()
+    if not expected or not provided:
+        return False
+    return hmac.compare_digest(provided.strip(), expected)
+
+
+def extract_api_key(headers: Any) -> Optional[str]:
+    """Extract token from X-API-Key or Authorization: Bearer <token>."""
+    if not headers:
+        return None
+    direct = headers.get("x-api-key") or headers.get("X-API-Key")
+    if direct:
+        return str(direct).strip()
+    auth_hdr = headers.get("authorization") or headers.get("Authorization")
+    if auth_hdr and str(auth_hdr).lower().startswith("bearer "):
+        return str(auth_hdr)[7:].strip()
+    return None
+
+
 def auth_configured() -> bool:
-    return bool(os.getenv("NEUROCLIPS_ADMIN_PASSWORD_HASH")) and _session_secret() is not None
+    has_login = bool(os.getenv("NEUROCLIPS_ADMIN_PASSWORD_HASH")) and _session_secret() is not None
+    return has_login or bool(_api_key())
+
+
+def auth_mode() -> str:
+    """Summarize active auth guard state without leaking secrets."""
+    if auth_disabled():
+        return "disabled"
+    if auth_configured():
+        return "configured"
+    return "unconfigured_fail_closed"
 
 
 # --------------------------------------------------------------------------
@@ -191,7 +227,10 @@ def _cli(argv: List[str]) -> int:
     if len(argv) >= 1 and argv[0] == "secret":
         print(secrets.token_urlsafe(48))
         return 0
-    print("usage: python -m src.services.auth [hash|secret]", file=sys.stderr)
+    if len(argv) >= 1 and argv[0] == "apikey":
+        print(f"nc_{secrets.token_urlsafe(32)}")
+        return 0
+    print("usage: python -m src.services.auth [hash|secret|apikey]", file=sys.stderr)
     return 2
 
 

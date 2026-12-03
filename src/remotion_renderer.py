@@ -134,6 +134,9 @@ def render_with_remotion(
         f"--height={height}",
         "--overwrite",
     ]
+    has_clip_audio = any(sc.get("keepOriginalAudio") and sc.get("videoUrl") for sc in staged_scenes)
+    if not staged_audio and not staged_bgm and not staged_sfx and not has_clip_audio:
+        cmd.append("--muted")
 
     try:
         result = subprocess.run(
